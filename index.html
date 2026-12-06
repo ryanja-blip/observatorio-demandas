@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Observatório Demanda Jovem · Grande Vitória</title>
   <meta name="description" content="Mapa aberto das demandas dos bairros da Grande Vitória (ES). Registre o que falta na sua área.">
+  <!-- Prévia do link no WhatsApp, Instagram e afins -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Demanda Jovem">
+  <meta property="og:title" content="O que falta no seu bairro? · Observatório Demanda Jovem">
+  <meta property="og:description" content="Mapa aberto das demandas dos bairros da Grande Vitória. Registre em 30 segundos e apoie o que seus vizinhos já pediram.">
+  <meta property="og:url" content="https://ryanja-blip.github.io/observatorio-demandas/">
+  <meta property="og:image" content="https://ryanja-blip.github.io/observatorio-demandas/img/compartilhar.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="O que falta no seu bairro? Observatório Demanda Jovem, Grande Vitória">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#123C44">
   <link rel="icon" href="img/logo.jpg" type="image/jpeg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,10 +45,13 @@
     <div class="hero-texto">
       <h1>O que falta no seu bairro?</h1>
       <p class="hero-sub">Lugar de jovem também é na mesa onde as coisas são decididas. Marque no mapa o que a sua área precisa e apoie o que os vizinhos já pediram.</p>
-      <div class="hero-acoes">
-        <button class="btn btn-ouro btn-grande" data-abrir-form>Registrar uma demanda</button>
-        <a class="btn btn-contorno btn-grande" href="#mapa">Explorar o mapa</a>
-      </div>
+      <form class="hero-busca" id="hero-busca" role="search">
+        <label class="sr" for="hero-q">Procure seu bairro, rua, CEP ou um lugar conhecido</label>
+        <input id="hero-q" type="search" placeholder="Bairro, rua ou CEP" autocomplete="off">
+        <button class="btn btn-ouro" type="submit">Ver no mapa</button>
+      </form>
+      <p class="hero-ou">ou <button class="link-claro" type="button" data-abrir-form>registre uma demanda direto</button> · leva 30 segundos</p>
+      <p class="hero-pulso" id="hero-pulso" aria-live="polite" hidden></p>
     </div>
     <!-- Os números viram uma frase: um número em destaque e os outros no texto -->
     <p class="hero-frase" aria-live="polite">
@@ -61,7 +77,7 @@
     <div class="navega">
       <div class="busca" role="combobox" aria-expanded="false" aria-owns="sugestoes" aria-haspopup="listbox">
         <span class="lupa" aria-hidden="true">⌕</span>
-        <input id="busca" type="search" placeholder="Busque seu bairro ou cidade" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
+        <input id="busca" type="search" placeholder="Bairro, rua, CEP ou lugar conhecido" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
         <button class="perto" id="btn-perto" title="Encontrar o bairro onde estou" aria-label="Encontrar o bairro onde estou">◎</button>
       </div>
       <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
@@ -69,7 +85,7 @@
     </div>
 
     <!-- dica de primeira visita -->
-    <div class="dica-mapa" id="dica-mapa">Toque numa cidade para ver os bairros. O mapa aproxima sozinho.</div>
+    <div class="dica-mapa" id="dica-mapa">Não sabe o nome do bairro? Digite uma rua, um CEP ou um lugar conhecido, como "UFES" ou "Praia da Costa".</div>
 
     <!-- cidades + legenda -->
     <div class="rodape-mapa">
@@ -87,6 +103,10 @@
           <div class="g-resumo" id="g-resumo"></div>
         </header>
 
+        <section class="g-bloco g-perto" id="g-perto" hidden></section>
+
+        <section class="g-bloco g-meta" id="g-meta" hidden></section>
+
         <section class="g-bloco" id="g-temas"></section>
 
         <section class="g-bloco g-lista">
@@ -100,7 +120,10 @@
           </div>
           <div class="filtro-ativo" id="filtro-ativo" hidden></div>
           <ul class="cards" id="lista-demandas"></ul>
-          <button class="link" id="btn-exportar">Baixar estas demandas em planilha (CSV)</button>
+          <div class="g-links">
+            <a class="link" id="btn-cartaz" href="cartaz.html" target="_blank" rel="noopener">🖨️ Imprimir cartaz com QR Code</a>
+            <button class="link" id="btn-exportar">Baixar estas demandas em planilha (CSV)</button>
+          </div>
         </section>
       </div>
       <div class="g-acao">
@@ -146,6 +169,7 @@
         <label>Bairro
           <select name="bairro" id="f-bairro" required></select>
         </label>
+        <button type="button" class="btn btn-contorno-escuro btn-perto-form" id="f-perto">📍 Usar onde estou agora</button>
         <p class="dica">Dica: dá para escolher clicando no bairro direto no mapa.</p>
       </fieldset>
 
@@ -159,8 +183,8 @@
         <label>Título curto
           <input name="titulo" id="f-titulo" maxlength="80" required placeholder="Ex.: Falta iluminação na praça da escola">
         </label>
-        <label><span>Descreva o problema</span>
-          <textarea name="descricao" id="f-descricao" maxlength="2000" rows="6" placeholder="O que acontece? Em que horário ou situação? Como isso atrapalha a vida de quem mora ou passa por lá?"></textarea>
+        <label><span>Descreva o problema <small>(opcional)</small></span>
+          <textarea name="descricao" id="f-descricao" maxlength="2000" rows="4" placeholder="O que acontece? Em que horário ou situação? Como isso atrapalha a vida de quem mora ou passa por lá?"></textarea>
           <span class="contador"><b id="f-contador">0</b>/2000</span>
         </label>
         <div class="urgencia-escolha">
@@ -229,6 +253,7 @@
 
       <footer class="modal-rodape" id="modal-rodape">
         <button type="button" class="btn btn-contorno-escuro" id="btn-anterior">Voltar</button>
+        <button type="button" class="btn btn-contorno-escuro" id="btn-detalhes" hidden>+ Detalhes</button>
         <button type="button" class="btn btn-escuro" id="btn-proximo">Continuar</button>
       </footer>
     </form>
@@ -237,10 +262,12 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
   <script src="js/config.js"></script>
   <script src="js/moderacao.js"></script>
   <script src="js/armazenamento.js"></script>
+  <script src="js/lugares.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

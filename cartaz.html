@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cartaz · Observatório Demanda Jovem</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="img/logo.jpg" type="image/jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,700&display=swap" rel="stylesheet">
+  <!--
+    Cartaz para imprimir (A4) com QR Code.
+    Abra com ?b=<id do bairro> ou ?m=<id do município>. Sem nada, vale para a Grande Vitória toda.
+    O QR aponta para CONFIG.urlPublica (js/config.js). Sem ela, usa o endereço atual.
+  -->
+  <style>
+    :root { --petroleo: #123C44; --ouro: #C6A15B; --ouro-claro: #E4D3AE; --creme: #F4EFE9; --mata: #011A0A; --aco: #4F7F8A; --es-azul: #8DC3E8; --es-rosa: #F0A5C0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { font-family: "DM Sans", system-ui, sans-serif; background: #d9d4cc; color: var(--mata); }
+    .barra { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; justify-content: center; padding: .8rem 1rem; background: var(--petroleo); color: var(--creme); font-size: .92rem; }
+    .barra button, .barra a { border: 0; border-radius: 999px; padding: .6rem 1.2rem; font: inherit; font-weight: 700; cursor: pointer; text-decoration: none; }
+    .barra .imprimir { background: var(--ouro); color: var(--mata); }
+    .barra a { background: transparent; color: var(--creme); border: 2px solid var(--creme); }
+    .aviso { max-width: 210mm; margin: 1rem auto 0; padding: .8rem 1rem; border-radius: 12px; background: #FFF4D6; border: 2px solid var(--ouro); font-size: .9rem; line-height: 1.45; }
+    .aviso code { background: #fff; padding: 0 .3rem; border-radius: 4px; }
+
+    .folha { width: 210mm; height: 297mm; margin: 1.2rem auto 2rem; background: var(--creme); box-shadow: 0 18px 50px rgba(1,26,10,.25); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+    .topo { background: var(--petroleo); color: var(--creme); padding: 16mm 16mm 12mm; position: relative; }
+    .marca { display: flex; align-items: center; gap: 4mm; font-weight: 700; font-size: 13pt; letter-spacing: .02em; }
+    .marca img { width: 13mm; height: 13mm; border-radius: 50%; }
+    .marca small { display: block; font-weight: 400; opacity: .75; font-size: 10pt; }
+    h1 { font-family: "Bricolage Grotesque", "DM Sans", sans-serif; font-weight: 800; font-size: 46pt; line-height: .98; letter-spacing: -.02em; margin: 12mm 0 0; }
+    h1 em { font-style: normal; color: var(--ouro); display: block; }
+    .sub { margin: 5mm 0 0; font-size: 15pt; line-height: 1.35; max-width: 150mm; opacity: .9; }
+    .faixa { height: 4mm; background: linear-gradient(90deg, var(--es-azul) 0 33.3%, #fff 33.3% 66.6%, var(--es-rosa) 66.6%); }
+
+    .meio { flex: 1; display: grid; grid-template-columns: 92mm 1fr; gap: 10mm; align-items: center; padding: 12mm 16mm; }
+    .qr { background: #fff; border-radius: 6mm; padding: 6mm; box-shadow: 0 0 0 1.2mm var(--ouro); }
+    .qr svg { display: block; width: 100%; height: auto; }
+    .qr p { margin: 3mm 0 0; text-align: center; font-weight: 700; font-size: 12pt; color: var(--petroleo); }
+    ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6mm; counter-reset: p; }
+    li { counter-increment: p; display: grid; grid-template-columns: 12mm 1fr; gap: 4mm; align-items: start; font-size: 13.5pt; line-height: 1.35; }
+    li::before { content: counter(p); width: 12mm; height: 12mm; border-radius: 50%; background: var(--petroleo); color: var(--ouro); display: grid; place-items: center; font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 17pt; }
+    li b { display: block; font-size: 16pt; color: var(--petroleo); }
+
+    .pe { padding: 0 16mm 12mm; font-size: 10.5pt; line-height: 1.45; color: #3a464d; }
+    .pe p { margin: 0; }
+    .pe .privacidade { margin-top: 3mm; }
+    .pe .url { font-weight: 700; font-size: 13pt; color: var(--petroleo); overflow-wrap: anywhere; padding-top: 4mm; border-top: .4mm solid var(--ouro-claro); }
+
+    @page { size: A4; margin: 0; }
+    @media print {
+      body { background: none; }
+      .barra, .aviso { display: none !important; }
+      .folha { margin: 0; box-shadow: none; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+    @media screen and (max-width: 840px) {
+      .folha { zoom: .45; }
+    }
+  </style>
+</head>
+<body>
+  <div class="barra">
+    <span>Cartaz em A4 para colar na escola, no posto, na associação de moradores.</span>
+    <button class="imprimir" type="button" onclick="print()">🖨️ Imprimir ou salvar em PDF</button>
+    <a href="index.html" id="voltar">Voltar ao mapa</a>
+  </div>
+  <p class="aviso" id="aviso" hidden></p>
+
+  <main class="folha">
+    <header class="topo">
+      <div class="marca"><img src="img/logo.jpg" alt=""><span>Observatório Demanda Jovem<small>Grande Vitória · Espírito Santo</small></span></div>
+      <h1>O que falta em <em id="lugar">seu bairro?</em></h1>
+      <p class="sub">Escola, ônibus, praça, saúde, esporte, cultura. Conte o que o lugar precisa e apoie o que os vizinhos já pediram.</p>
+    </header>
+    <div class="faixa"></div>
+
+    <section class="meio">
+      <div class="qr"><div id="qr" role="img" aria-label="QR Code para o mapa"></div><p>Aponte a câmera do celular</p></div>
+      <ol>
+        <li><span><b>Abra o mapa</b>Pelo QR Code ou pelo endereço aqui embaixo.</span></li>
+        <li><span><b>Registre em 30 segundos</b>Escolha o tema, escreva um título e diga a urgência.</span></li>
+        <li><span><b>Chame a galera</b>Cada "Eu também!" dá força para a demanda chegar a quem decide.</span></li>
+      </ol>
+    </section>
+
+    <footer class="pe">
+      <p class="url" id="url"></p>
+      <p class="privacidade">🔒 Não pedimos nome, telefone nem e-mail. Tudo o que for escrito fica público, então não coloque dados de ninguém. Sem partido: o observatório não diz em quem votar.</p>
+    </footer>
+  </main>
+
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="dados/territorios.js"></script>
+  <script src="js/config.js"></script>
+  <script>
+    (function () {
+      const q = new URLSearchParams(location.search);
+      const b = q.get("b"), m = q.get("m");
+      const achar = (lista, id) => lista.features.find(f => f.properties.id === id);
+      const bairro = b && achar(window.GEO.bairros, b);
+      const mun = bairro ? achar(window.GEO.municipios, bairro.properties.mun) : m && achar(window.GEO.municipios, m);
+
+      // Nome do lugar no título
+      const nome = bairro ? bairro.properties.nome : mun ? mun.properties.nome : null;
+      if (nome) {
+        document.getElementById("lugar").textContent = nome + "?";
+        document.title = `Cartaz ${nome} · Observatório Demanda Jovem`;
+      }
+
+      // Endereço do QR: o site público + o lugar já aberto
+      const base = (window.CONFIG.urlPublica || location.href.split("?")[0].split("#")[0].replace(/cartaz\.html$/, "")).replace(/\/?$/, "/");
+      const link = base + (bairro ? `#b=${bairro.properties.id}` : mun ? `#m=${mun.properties.id}` : "");
+      document.getElementById("url").textContent = link.replace(/^https?:\/\//, "");
+      document.getElementById("voltar").href = "index.html" + link.slice(base.length);
+
+      if (/^https?:\/\/(localhost|127\.|\[::1\])|^file:/.test(link) && !window.CONFIG.urlPublica) {
+        const av = document.getElementById("aviso");
+        av.innerHTML = "⚠️ Este QR Code aponta para o seu computador (<code>" + location.host + "</code>) e não vai abrir no celular de ninguém. " +
+          "Quando o site estiver publicado, coloque o endereço dele em <code>urlPublica</code> no arquivo <code>js/config.js</code>.";
+        av.hidden = false;
+      }
+
+      if (window.qrcode) {
+        const qr = qrcode(0, "M");
+        qr.addData(link); qr.make();
+        document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+      } else {
+        document.getElementById("qr").textContent = "Não deu para gerar o QR Code (sem internet?).";
+      }
+    })();
+  </script>
+</body>
+</html>

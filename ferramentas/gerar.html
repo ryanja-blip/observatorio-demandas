@@ -1,0 +1,11 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7.1.0/turf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-server@3/dist/topojson-server.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-simplify@3/dist/topojson-simplify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="/atual.js"></script><script src="/gerar.js"></script>
+</head><body><pre id="out">rodando</pre><script>
+gerar({ q: 0.1 }).then(r => { document.getElementById("out").textContent = "@@INICIO@@" + r.json + "@@FIM@@"; })
+  .catch(e => { document.getElementById("out").textContent = "ERRO " + e.stack; });
+</script></body></html>

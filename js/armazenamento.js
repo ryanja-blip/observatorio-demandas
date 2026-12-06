@@ -62,42 +62,68 @@
   };
 
   /* ---------- Modo "supabase": banco online compartilhado ----------
-     Ainda NÃO testado. Precisa criar a tabela (ver docs/BANCO_DE_DADOS.md). */
+     As regras ficam no banco (docs/supabase.sql): o site só lê a tabela
+     e grava pelas funções registrar / apoiar / desapoiar.
+
+     "Aparelho": código aleatório criado neste navegador, só para o banco
+     saber que é o mesmo aparelho (limite de envios e 1 apoio por demanda).
+     Não identifica ninguém: não tem nome, e-mail, telefone nem IP. */
+  const CHAVE_APARELHO = "dj_aparelho_v1";
+  function aparelho() {
+    let a = localStorage.getItem(CHAVE_APARELHO);
+    if (!a) {
+      a = crypto.randomUUID ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+      localStorage.setItem(CHAVE_APARELHO, a);
+    }
+    return a;
+  }
+  // Mensagens que a pessoa entende, para os erros que o banco devolve
+  const ERROS = {
+    limite_aparelho: "Você já enviou 3 demandas nos últimos 10 minutos. Espere um pouco e tente de novo.",
+    limite_geral: "Muita gente enviando agora. Tente de novo em um minuto.",
+    sem_links: "Links e e-mails não são permitidos no texto.",
+    nao_encontrada: "Essa demanda não está mais disponível."
+  };
+  async function falha(r, padrao) {
+    let txt = "";
+    try { const j = await r.json(); txt = `${j.message || ""} ${j.details || ""}`; } catch { /* sem corpo */ }
+    const chave = Object.keys(ERROS).find(k => txt.includes(k));
+    const e = new Error(chave || padrao);
+    if (chave) e.amigavel = ERROS[chave];
+    return e;
+  }
+  const CAMPOS = "id,mun,bairro,categoria,urgencia,titulo,descricao,desde,afetados,referencia,sugestao,perfil,apoios,criada_em,exemplo";
   const Supabase = {
     _h() {
       const k = window.CONFIG.supabase.chave;
-      return { apikey: k, Authorization: "Bearer " + k, "Content-Type": "application/json" };
+      const h = { apikey: k, "Content-Type": "application/json" };
+      // chave antiga ("anon", começa com eyJ) também vai no Authorization; a nova (sb_publishable_) não pode
+      if (k.startsWith("eyJ")) h.Authorization = "Bearer " + k;
+      return h;
     },
     _u(p) { return window.CONFIG.supabase.url.replace(/\/$/, "") + "/rest/v1/" + p; },
+    async _rpc(nome, corpo, padrao) {
+      const r = await fetch(this._u("rpc/" + nome), { method: "POST", headers: this._h(), body: JSON.stringify(corpo) });
+      if (!r.ok) throw await falha(r, padrao);
+      return r.json();
+    },
     async listar() {
-      const r = await fetch(this._u("demandas?select=*&order=criada_em.desc&limit=5000"), { headers: this._h() });
-      if (!r.ok) throw new Error("Falha ao carregar demandas");
+      const r = await fetch(this._u(`demandas?select=${CAMPOS}&order=criada_em.desc&limit=5000`), { headers: this._h() });
+      if (!r.ok) throw await falha(r, "Falha ao carregar demandas");
       return r.json();
     },
-    async salvar(d) {
-      const r = await fetch(this._u("demandas"), {
-        method: "POST", headers: { ...this._h(), Prefer: "return=representation" }, body: JSON.stringify(d)
-      });
-      if (!r.ok) throw new Error("Falha ao salvar");
-      return (await r.json())[0];
-    },
-    async apoiar(id) {
-      const r = await fetch(this._u("rpc/apoiar"), { method: "POST", headers: this._h(), body: JSON.stringify({ demanda_id: id }) });
-      if (!r.ok) throw new Error("Falha ao apoiar");
-      return r.json();
-    },
-    async desapoiar(id) {
-      const r = await fetch(this._u("rpc/desapoiar"), { method: "POST", headers: this._h(), body: JSON.stringify({ demanda_id: id }) });
-      if (!r.ok) throw new Error("Falha ao tirar apoio");
-      return r.json();
-    },
+    salvar(d) { return this._rpc("registrar", { d, aparelho: aparelho() }, "Falha ao salvar"); },
+    async apoiar(id) { return { apoios: await this._rpc("apoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao apoiar") }; },
+    async desapoiar(id) { return { apoios: await this._rpc("desapoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao tirar apoio") }; },
     async limparExemplos() {}
   };
 
   /* ---------- Exemplos (só para a primeira versão ter o que mostrar) ---------- */
   function gerarExemplos() {
     const achar = (nome, mun) => {
-      const f = window.GEO.bairros.features.find(b => b.properties.nome === nome && b.properties.mun === mun);
+      const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+      const f = window.GEO.bairros.features.find(b => norm(b.properties.nome) === norm(nome) && b.properties.mun === mun);
       return f ? f.properties.id : null;
     };
     const dias = n => new Date(Date.now() - n * 864e5).toISOString();

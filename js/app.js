@@ -1,3 +1,7 @@
+  const META = window.CONFIG.metaApoios || 50;
+  const META_BAIRRO = window.CONFIG.metaBairro || 100;
+  // endereço usado nos links de compartilhar (e no QR Code dos cartazes)
+  const URL_SITE = window.CONFIG.urlPublica || location.href.split("#")[0].split("?")[0].replace(/index.html$/, "");
 /* =========================================================
    Observatório Demanda Jovem: lógica do site
    1. Carrega municípios e bairros (dados/territorios.js)
@@ -25,14 +29,42 @@
     const t = $("#toast"); t.textContent = msg; t.classList.add("mostra");
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("mostra"), 3000);
   }
+  const META_BAIRRO = window.CONFIG.metaBairro || 100;
+  // endereço usado nos links de compartilhar e no QR Code dos cartazes
+  const URL_SITE = window.CONFIG.urlPublica || location.href.split("#")[0].split("?")[0].replace(/index\.html$/, "");
+
+  // Compartilhar: no celular abre a lista do aparelho (WhatsApp, Instagram…); no computador, o WhatsApp Web
+  async function compartilhar(texto, link) {
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+      try { await navigator.share({ title: "Observatório Demanda Jovem", text: texto, url: link }); } catch { /* cancelou */ }
+      return;
+    }
+    window.open("https://wa.me/?text=" + encodeURIComponent(`${texto}\n${link}`), "_blank", "noopener");
+  }
+
+  /* ---------- Preferências de leitura (acessibilidade) ----------
+     Ficam guardadas só neste navegador. Alto contraste liga sozinho
+     se o aparelho já pede mais contraste. */
+  const CHAVE_LEITURA = "dj_leitura_v1";
+  const OPCOES_LEITURA = [
+    { cl: "letra-grande", nome: "Letra maior", desc: "Textos e nomes do mapa maiores" },
+    { cl: "alto-contraste", nome: "Alto contraste", desc: "Cores mais fortes e linhas dos bairros sempre visíveis" },
+    { cl: "com-nomes", nome: "Nomes no mapa", desc: "Escreve o nome dos bairros e lugares, sem amontoar" }
+  ];
+  const leitura = JSON.parse(localStorage.getItem(CHAVE_LEITURA) || "null") ?? { "alto-contraste": matchMedia("(prefers-contrast: more)").matches };
+  OPCOES_LEITURA.forEach(o => document.body.classList.toggle(o.cl, !!leitura[o.cl]));
+  const pref = cl => document.body.classList.contains(cl);
 
   /* ---------- Territórios ---------- */
   const MUN = {};      // id -> { nome, feature, layer, rotulo }
   const BAIRRO = {};   // id -> { nome, mun, feature, layer, centro }
   window.GEO.municipios.features.forEach(f => MUN[f.properties.id] = { nome: f.properties.nome, feature: f });
-  window.GEO.bairros.features.forEach(f => BAIRRO[f.properties.id] = { nome: f.properties.nome, mun: f.properties.mun, feature: f });
+  window.GEO.bairros.features.forEach(f => BAIRRO[f.properties.id] = { nome: f.properties.nome, mun: f.properties.mun, regiao: f.properties.tipo === "regiao", feature: f });
+  // demandas antigas usavam os ids do OpenStreetMap: traduz para os novos (IBGE)
+  const ANTIGOS = window.GEO.antigos || {};
+  const migrar = d => (BAIRRO[d.bairro] || !ANTIGOS[d.bairro] ? d : { ...d, bairro: ANTIGOS[d.bairro], mun: BAIRRO[ANTIGOS[d.bairro]]?.mun || d.mun });
   const ORDEM_MUN = Object.keys(MUN).sort((a, b) => MUN[a].nome.localeCompare(MUN[b].nome, "pt"));
-  const nBairros = id => Object.values(BAIRRO).filter(b => b.mun === id).length;
+  const nBairros = id => Object.values(BAIRRO).filter(b => b.mun === id && !b.regiao).length;
 
   /* ---------- Estado ---------- */
   const estado = { demandas: [], mun: null, bairro: null, cat: null, urg: null, ordem: "recentes", todosTemas: false, expandidos: new Set() };
@@ -42,10 +74,41 @@
   const contarPor = (lista, campo) => lista.reduce((m, d) => (m[d[campo]] = (m[d[campo]] || 0) + 1, m), {});
 
   /* ---------- Mapa ---------- */
-  const mapa = L.map("mapa-leaflet", { zoomControl: false, minZoom: 9, maxZoom: 17, zoomSnap: .25, wheelPxPerZoomLevel: 90 })
+  // sem animação para quem pediu "reduzir movimento" no aparelho (ou ?estatico na URL, usado nos prints)
+  const SEM_ANIM = matchMedia("(prefers-reduced-motion: reduce)").matches || new URLSearchParams(location.search).has("estatico");
+  if (new URLSearchParams(location.search).has("estatico")) document.body.classList.add("estatico");
+  const mapa = L.map("mapa-leaflet", { zoomControl: false, zoomAnimation: !SEM_ANIM, fadeAnimation: !SEM_ANIM, markerZoomAnimation: !SEM_ANIM, preferCanvas: true, renderer: L.canvas({ padding: .4, tolerance: 4 }), minZoom: 9, maxZoom: 17, zoomSnap: .25, wheelPxPerZoomLevel: 90 })
     .setView([-20.3, -40.35], 10);
   window.__mapa = mapa; // ajuda a depurar pelo console
   L.control.zoom({ position: "topright", zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(mapa);
+
+  // Botão "Aa": um só botão discreto abre as opções de leitura
+  const ControleLeitura = L.Control.extend({
+    onAdd() {
+      const caixa = L.DomUtil.create("div", "leitura");
+      caixa.innerHTML = `<button class="leitura-botao" aria-expanded="false" aria-controls="leitura-painel" title="Ver melhor: letra maior, contraste, nomes">Aa</button>
+        <div class="leitura-painel" id="leitura-painel" role="group" aria-label="Opções de leitura" hidden>
+          <b>Ver melhor</b>
+          ${OPCOES_LEITURA.map(o => `<button class="chave" role="switch" aria-checked="${pref(o.cl)}" data-cl="${o.cl}"><span class="chave-txt">${o.nome}<small>${o.desc}</small></span><i aria-hidden="true"></i></button>`).join("")}
+        </div>`;
+      L.DomEvent.disableClickPropagation(caixa); L.DomEvent.disableScrollPropagation(caixa);
+      const botao = caixa.querySelector(".leitura-botao"), painel = caixa.querySelector(".leitura-painel");
+      const abrir = sim => { painel.hidden = !sim; botao.setAttribute("aria-expanded", sim); };
+      botao.onclick = () => abrir(painel.hidden);
+      painel.onclick = e => {
+        const c = e.target.closest(".chave"); if (!c) return;
+        const on = document.body.classList.toggle(c.dataset.cl);
+        c.setAttribute("aria-checked", on);
+        leitura[c.dataset.cl] = on; localStorage.setItem(CHAVE_LEITURA, JSON.stringify(leitura));
+        if (estado.mun) Object.values(BAIRRO).filter(b => b.mun === estado.mun).forEach(b => pintarBairro(b.feature.properties.id));
+        atualizarRotulos();
+      };
+      document.addEventListener("click", e => { if (!caixa.contains(e.target)) abrir(false); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape" && !painel.hidden) { abrir(false); botao.focus(); } });
+      return caixa;
+    }
+  });
+  new ControleLeitura({ position: "topright" }).addTo(mapa);
 
   // Mapa base cinza-claro da Esri (sem chave, funciona até abrindo o arquivo direto).
   // Os servidores do OpenStreetMap bloqueiam esse uso, por isso não são usados aqui.
@@ -137,7 +200,7 @@
         layer.bindTooltip(() => {
           const n = contBairro[bid] || 0;
           const tema = temaBairro[bid] ? `Mais pedido: ${CAT[temaBairro[bid]]?.icone} ${esc(CAT[temaBairro[bid]]?.nome)}` : "Nenhuma demanda ainda";
-          return `<b>${esc(BAIRRO[bid].nome)}</b><span>${plural(n, "demanda", "demandas")}</span><em>${tema}</em>`;
+          return `<b>${esc(BAIRRO[bid].nome)}</b>${BAIRRO[bid].regiao ? `<i class="sub">área sem bairro oficial</i>` : ""}<span>${plural(n, "demanda", "demandas")}</span><em>${tema}</em>`;
         }, { className: "cartao-mapa", sticky: true, direction: "top", offset: [0, -12] });
         layer.on({
           click: e => { L.DomEvent.stopPropagation(e); abrirBairro(bid); },
@@ -150,30 +213,85 @@
   Object.values(BAIRRO).forEach(b => { b.centro = b.layer.getBounds().getCenter(); });
 
   function pintarBairro(id) {
-    const n = contBairro[id] || 0, sel = id === estado.bairro;
-    // Linhas bem leves; só o bairro escolhido e os que têm demanda ganham cor
+    const n = contBairro[id] || 0, sel = id === estado.bairro, z = mapa.getZoom();
+    // Mapa calmo: de longe, sem linhas; perto, linhas bem leves. Só o escolhido e os com demanda ganham cor.
+    // Alto contraste: linhas sempre visíveis e mais escuras.
+    const ac = pref("alto-contraste");
     BAIRRO[id].layer.setStyle({
-      color: sel ? "#123C44" : "#4F7F8A",
-      opacity: sel ? 1 : .28,
-      weight: sel ? 3 : .7,
+      color: sel ? "#011A0A" : ac ? "#123C44" : "#7FA3AB",
+      opacity: sel ? 1 : ac ? .6 : z >= 13.5 ? .35 : 0,
+      weight: sel ? (ac ? 3.5 : 2.5) : ac ? 1 : .6,
       fillColor: sel ? "#C6A15B" : corPara(n),
-      fillOpacity: sel ? .5 : n ? (estado.bairro ? .25 : .5) : 0
+      fillOpacity: sel ? .35 : n ? (ac ? .35 : .22) : 0
     });
     if (sel) BAIRRO[id].layer.bringToFront();
   }
 
-  // Nomes dos bairros aparecem quando a pessoa aproxima
-  const rotulosBairro = L.layerGroup().addTo(mapa);
-  function atualizarRotulosBairro() {
-    rotulosBairro.clearLayers();
-    if (!estado.mun || mapa.getZoom() < 13.75) return;
-    const vis = mapa.getBounds();
-    // só nomeia o bairro aberto e os que têm demanda; o resto aparece ao passar o mouse
-    Object.entries(BAIRRO).filter(([id, b]) => b.mun === estado.mun && vis.contains(b.centro) && (id === estado.bairro || contBairro[id])).forEach(([, b]) =>
-      L.tooltip({ permanent: true, direction: "center", className: "rotulo-bairro", interactive: false })
-        .setLatLng(b.centro).setContent(esc(b.nome)).addTo(rotulosBairro));
+  /* ---------- Nomes no mapa (bairros e lugares), sem sobreposição ----------
+     Tudo que vai escrito no mapa disputa espaço numa lista de "caixas":
+     se um nome encostaria em outro (ou numa bolinha), ele simplesmente não aparece.
+     Prioridade: bairro escolhido > lugares famosos > bairros com demanda > outros. */
+  const rotulosBairro = L.layerGroup().addTo(mapa), camadaLugares = L.layerGroup().addTo(mapa);
+  let rotulosProntos = false; // só depois que os lugares forem carregados
+  const raioBolha = n => (22 + Math.sqrt(n) * 8) / 2;
+  function atualizarRotulos() {
+    if (!rotulosProntos) return;
+    rotulosBairro.clearLayers(); camadaLugares.clearLayers();
+    const z = mapa.getZoom(), vis = mapa.getBounds(), visL = vis.pad(.1);
+    const fs = pref("letra-grande") ? 14 : 11, nomes = pref("com-nomes");
+    const larg = s => s.length * fs * .3 + 5, alt = fs * .75;
+    const caixas = [];
+    const cabe = (p, w, h) => {
+      if (caixas.some(c => Math.abs(c.x - p.x) < c.w + w && Math.abs(c.y - p.y) < c.h + h)) return false;
+      caixas.push({ x: p.x, y: p.y, w, h }); return true;
+    };
+    const pt = ll => mapa.latLngToContainerPoint(ll);
+    // o que fica por cima do mapa (painel, busca, botões de cidade) também ocupa espaço
+    const base = mapa.getContainer().getBoundingClientRect();
+    document.querySelectorAll("#gaveta, .busca, .trilha, .rodape-mapa").forEach(el => {
+      const r = el.getBoundingClientRect(); if (!r.width) return;
+      caixas.push({ x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2, w: r.width / 2, h: r.height / 2 });
+    });
+    // bolinhas de demanda ocupam espaço
+    if (estado.mun) Object.entries(contBairro).forEach(([id, n]) => {
+      const b = BAIRRO[id]; if (b && b.mun === estado.mun) { const p = pt(b.centro), r = raioBolha(n); caixas.push({ x: p.x, y: p.y, w: r, h: r }); }
+    });
+    // nome do bairro fica embaixo da bolinha, se houver
+    const posNome = (id, b) => { const p = pt(b.centro); return contBairro[id] ? p.add([0, raioBolha(contBairro[id]) + alt + 1]) : p; };
+    const escrever = (p, nome) => L.tooltip({ permanent: true, direction: "center", className: "rotulo-bairro", interactive: false })
+      .setLatLng(mapa.containerPointToLatLng(p)).setContent(esc(nome)).addTo(rotulosBairro);
+
+    // 1) o bairro escolhido sempre tem nome
+    if (estado.bairro && z >= 12) { const b = BAIRRO[estado.bairro], p = posNome(estado.bairro, b); cabe(p, larg(b.nome), alt); escrever(p, b.nome); }
+
+    // 2) lugares conhecidos: bolinha pequena; nome só de perto (ou com "Nomes no mapa")
+    if (estado.mun || estado.bairro || z >= 11) {
+      const r = pref("letra-grande") ? 9 : 7;
+      [...LUGARES].sort((a, b) => (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0)).forEach(l => {
+        if (!visL.contains([l.lat, l.lon])) return;
+        if (z < 11.5 && !l.destaque) return;
+        if (estado.mun && z >= 11.5 && z < 13 && BAIRRO[l.bairro].mun !== estado.mun) return;
+        const p = pt([l.lat, l.lon]);
+        if (!cabe(p, r + 4, r + 4)) return;
+        l.marcador.addTo(camadaLugares);
+        if (z >= (nomes ? 13 : 14)) {
+          const q = p.add([0, r + 5 + alt]);
+          if (cabe(q, larg(l.nome), alt))
+            L.tooltip({ permanent: true, direction: "center", className: "rotulo-lugar", interactive: false })
+              .setLatLng(mapa.containerPointToLatLng(q)).setContent(esc(l.nome)).addTo(camadaLugares);
+        }
+      });
+    }
+
+    // 3) outros bairros: com demanda de perto; todos com "Nomes no mapa"
+    if (!estado.mun || z < (nomes ? 13 : 13.75)) return;
+    const tam = b => { const s = b.layer.getBounds(); return (s.getNorth() - s.getSouth()) * (s.getEast() - s.getWest()); };
+    Object.entries(BAIRRO).filter(([id, b]) => id !== estado.bairro && b.mun === estado.mun && vis.contains(b.centro) && (nomes || contBairro[id]))
+      .sort(([i, a], [j, b]) => (contBairro[j] || 0) - (contBairro[i] || 0) || tam(b) - tam(a))
+      .forEach(([id, b]) => { const p = posNome(id, b); if (cabe(p, larg(b.nome), alt)) escrever(p, b.nome); });
   }
-  mapa.on("zoomend moveend", atualizarRotulosBairro);
+  mapa.on("zoomend moveend", atualizarRotulos);
+  mapa.on("zoomend", () => { if (estado.mun) Object.values(BAIRRO).filter(b => b.mun === estado.mun).forEach(b => pintarBairro(b.feature.properties.id)); });
 
   // Bolinhas: uma por bairro com demanda. Tamanho = quantidade, cor = maior urgência, onda = tem urgente
   const camadaBolhas = L.layerGroup().addTo(mapa);
@@ -220,7 +338,7 @@
   function voarPara(bounds, maxZoom) {
     const opcoes = { paddingTopLeft: innerWidth > 900 ? [40, 130] : [20, 140], paddingBottomRight: padDireita(), maxZoom };
     // animação suave; se a aba estiver em segundo plano (sem animação), pula direto
-    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) mapa.fitBounds(bounds, { ...opcoes, animate: false });
+    if (document.hidden || SEM_ANIM) mapa.fitBounds(bounds, { ...opcoes, animate: false });
     else {
       mapa.flyToBounds(bounds, { ...opcoes, duration: .9, easeLinearity: .2 });
       // garantia: se a animação travar (aba em segundo plano), pula direto para o lugar
@@ -290,53 +408,10 @@
   function esconderDica() { dica.classList.add("some"); }
   setTimeout(esconderDica, 9000);
 
-  /* ---------- Busca com sugestões ---------- */
+  /* ---------- Busca que entende tudo: bairro, cidade, lugar conhecido, CEP ou rua ---------- */
   const busca = $("#busca"), sug = $("#sugestoes");
-  const INDICE = [
-    ...ORDEM_MUN.map(id => ({ tipo: "mun", id, nome: MUN[id].nome, chave: semAcento(MUN[id].nome) })),
-    ...Object.entries(BAIRRO).map(([id, b]) => ({ tipo: "bairro", id, nome: b.nome, mun: b.mun, chave: semAcento(b.nome) }))
-  ];
-  let achados = [], marcado = 0;
-  function destacar(nome, q) {
-    const i = semAcento(nome).indexOf(q);
-    return i < 0 ? esc(nome) : esc(nome.slice(0, i)) + `<mark>${esc(nome.slice(i, i + q.length))}</mark>` + esc(nome.slice(i + q.length));
-  }
-  function mostrarSugestoes() {
-    const q = semAcento(busca.value.trim());
-    if (!q) { sug.hidden = true; busca.parentElement.setAttribute("aria-expanded", "false"); return; }
-    const todos = contarPor(estado.demandas, "bairro"), porMun = contarPor(estado.demandas, "mun");
-    achados = INDICE.filter(x => x.chave.includes(q))
-      .sort((a, b) => (b.chave.startsWith(q) - a.chave.startsWith(q)) || (a.tipo === "mun" ? -1 : 0) || a.nome.localeCompare(b.nome, "pt"))
-      .slice(0, 7);
-    marcado = 0;
-    sug.innerHTML = achados.length ? achados.map((x, i) => {
-      const n = x.tipo === "mun" ? porMun[x.id] || 0 : todos[x.id] || 0;
-      const onde = x.tipo === "mun" ? "cidade" : MUN[x.mun].nome;
-      return `<li role="option" data-i="${i}" aria-selected="${i === 0}"><span>${x.tipo === "mun" ? '<span class="tipo">Cidade</span>' : ""}${destacar(x.nome, q)}</span><small>${esc(onde)}, ${plural(n, "demanda", "demandas")}</small></li>`;
-    }).join("") : `<li class="nada">Nenhum bairro com esse nome. Tente só uma parte, como "camburi".</li>`;
-    sug.hidden = false;
-    busca.parentElement.setAttribute("aria-expanded", "true");
-  }
-  function escolher(i) {
-    const x = achados[i]; if (!x) return;
-    busca.value = ""; sug.hidden = true; busca.blur();
-    x.tipo === "mun" ? abrirMun(x.id) : abrirBairro(x.id);
-  }
-  busca.addEventListener("input", mostrarSugestoes);
-  busca.addEventListener("focus", mostrarSugestoes);
-  busca.addEventListener("keydown", e => {
-    if (sug.hidden || !achados.length) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      marcado = (marcado + (e.key === "ArrowDown" ? 1 : -1) + achados.length) % achados.length;
-      sug.querySelectorAll("li").forEach((li, i) => li.setAttribute("aria-selected", i === marcado));
-    } else if (e.key === "Enter") { e.preventDefault(); escolher(marcado); }
-    else if (e.key === "Escape") { sug.hidden = true; }
-  });
-  sug.addEventListener("mousedown", e => { const li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); escolher(+li.dataset.i); } });
-  busca.addEventListener("blur", () => setTimeout(() => sug.hidden = true, 150));
 
-  // "Onde estou": usa a localização só no navegador, nada é guardado
+  // Ponto (lon, lat) -> bairro. Usado pela localização, pelos lugares, pelo CEP e pela rua.
   function dentro([x, y], anel) {
     let ok = false;
     for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
@@ -345,19 +420,186 @@
     }
     return ok;
   }
+  function bairroDoPonto(pt) {
+    const achado = Object.entries(BAIRRO).find(([, b]) => {
+      const g = b.feature.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
+      return polys.some(poly => dentro(pt, poly[0]) && !poly.slice(1).some(buraco => dentro(pt, buraco)));
+    });
+    return achado ? achado[0] : null;
+  }
+
+  // Lugares conhecidos (js/lugares.js): cada um ganha o bairro onde fica
+  const LUGARES = (window.LUGARES || []).map(l => ({ ...l, bairro: bairroDoPonto([l.lon, l.lat]) })).filter(l => l.bairro);
+
+  const INDICE = [
+    ...ORDEM_MUN.map(id => ({ tipo: "mun", id, nome: MUN[id].nome, chave: semAcento(MUN[id].nome) })),
+    ...Object.entries(BAIRRO).map(([id, b]) => ({ tipo: "bairro", id, nome: b.nome, mun: b.mun, chave: semAcento(b.nome) })),
+    ...LUGARES.map(l => ({ tipo: "lugar", id: l.bairro, nome: l.nome, icone: l.icone, ponto: [l.lat, l.lon], chave: semAcento(l.nome + " " + (l.outros || "")) }))
+  ];
+  const ROTULO = { mun: "CIDADE", bairro: "BAIRRO", lugar: "LUGAR", cep: "CEP", rua: "RUA" };
+  let achados = [], marcado = 0, buscaVez = 0;
+
+  function destacar(nome, q) {
+    const i = semAcento(nome).indexOf(q);
+    return i < 0 ? esc(nome) : esc(nome.slice(0, i)) + `<mark>${esc(nome.slice(i, i + q.length))}</mark>` + esc(nome.slice(i + q.length));
+  }
+  function linha(x, i, q) {
+    const todos = contarPor(estado.demandas, "bairro"), porMun = contarPor(estado.demandas, "mun");
+    let icone = "🏘️", titulo = destacar(x.nome, q), sub = "";
+    if (x.tipo === "mun") { icone = "🏙️"; sub = plural(porMun[x.id] || 0, "demanda", "demandas"); }
+    if (x.tipo === "bairro") {
+      icone = BAIRRO[x.id].regiao ? "🌿" : "🏘️";
+      sub = `${BAIRRO[x.id].regiao ? "Fora dos bairros, " : ""}${MUN[x.mun].nome} · ${plural(todos[x.id] || 0, "demanda", "demandas")}`;
+    }
+    if (x.tipo === "lugar" || x.tipo === "cep" || x.tipo === "rua") {
+      icone = x.icone || (x.tipo === "cep" ? "🏷️" : "🛣️");
+      const b = BAIRRO[x.id];
+      sub = b ? `Fica em <u>${esc(b.nome)}</u>, ${esc(MUN[b.mun].nome)}` : esc(x.sub || "");
+      if (x.tipo !== "lugar") titulo = esc(x.nome);
+    }
+    return `<li role="option" data-i="${i}" aria-selected="${i === marcado}">
+      <span class="s-ic" aria-hidden="true">${icone}</span>
+      <span class="s-txt"><b>${titulo}</b><small>${sub}</small></span>
+      <span class="s-tipo">${ROTULO[x.tipo]}</span></li>`;
+  }
+  function pintarLista(q, extra = "") {
+    sug.innerHTML = achados.length
+      ? achados.map((x, i) => linha(x, i, q)).join("") + extra
+      : extra || `<li class="nada">Nada encontrado. Tente o nome do bairro, uma rua, um CEP ou um lugar conhecido, como "UFES".</li>`;
+    sug.hidden = false;
+    busca.parentElement.setAttribute("aria-expanded", "true");
+  }
+  const procurando = txt => `<li class="nada procurando"><span class="giro" aria-hidden="true"></span>${txt}</li>`;
+
+  async function mostrarSugestoes() {
+    const bruto = busca.value.trim(), q = semAcento(bruto), vez = ++buscaVez;
+    if (!q) { sug.hidden = true; busca.parentElement.setAttribute("aria-expanded", "false"); return; }
+    marcado = 0;
+    const cep = bruto.replace(/\D/g, "");
+    if (/^\d{5}-?\d{3}$/.test(bruto) || (cep.length === 8 && /^[\d\s.-]+$/.test(bruto))) {
+      achados = []; pintarLista(q, procurando("Procurando o CEP…"));
+      const r = await porCEP(cep);
+      if (vez !== buscaVez) return;
+      achados = r ? [r] : []; pintarLista(q, r ? "" : `<li class="nada">Não achamos esse CEP na Grande Vitória.</li>`);
+      return;
+    }
+    achados = INDICE.filter(x => x.chave.includes(q))
+      .sort((a, b) => (b.chave.startsWith(q) - a.chave.startsWith(q)) || ({ mun: 0, lugar: 1, bairro: 2 }[a.tipo] - { mun: 0, lugar: 1, bairro: 2 }[b.tipo]) || a.nome.localeCompare(b.nome, "pt"))
+      .slice(0, 6);
+    // Se parece nome de rua (ou nada local bateu), procura a rua no mapa aberto
+    const pareceRua = /^(rua|r\.|av|avenida|travessa|tv|rodovia|estrada|alameda|praça|praca|ladeira|beco)\b/i.test(bruto);
+    if ((pareceRua || !achados.length) && q.length >= 4) {
+      pintarLista(q, procurando("Procurando ruas…"));
+      clearTimeout(mostrarSugestoes._t);
+      mostrarSugestoes._t = setTimeout(async () => {
+        const ruas = await porRua(bruto);
+        if (vez !== buscaVez) return;
+        achados = [...achados, ...ruas].slice(0, 8);
+        pintarLista(q);
+      }, 650);
+      return;
+    }
+    pintarLista(q);
+  }
+
+  // CEP: ViaCEP (gratuito) dá rua e bairro; depois achamos o ponto da rua para cair no bairro certo
+  const MUN_POR_NOME = Object.fromEntries(ORDEM_MUN.map(id => [semAcento(MUN[id].nome), id]));
+  async function porCEP(cep) {
+    try {
+      const v = await (await fetch(`https://viacep.com.br/ws/${cep}/json/`)).json();
+      if (v.erro || v.uf !== "ES") return null;
+      const mun = MUN_POR_NOME[semAcento(v.localidade)]; if (!mun) return null;
+      const nome = `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`, sub = [v.logradouro, v.bairro].filter(Boolean).join(", ");
+      // 1º: o bairro com o mesmo nome; 2º: o ponto da rua
+      const mesmo = Object.entries(BAIRRO).find(([, b]) => b.mun === mun && semAcento(b.nome) === semAcento(v.bairro || "-"));
+      if (mesmo) return { tipo: "cep", id: mesmo[0], nome: `${nome} · ${v.logradouro || v.bairro}`, icone: "🏷️" };
+      const [rua] = await porRua(`${v.logradouro}, ${v.localidade}`);
+      return rua ? { ...rua, tipo: "cep", nome: `${nome} · ${v.logradouro}`, icone: "🏷️" } : { tipo: "cep", id: null, nome, sub, icone: "🏷️" };
+    } catch { return null; }
+  }
+  // Rua: OpenStreetMap (Nominatim), só dentro da Grande Vitória
+  const cacheRua = {};
+  async function porRua(txt) {
+    const chave = semAcento(txt);
+    if (cacheRua[chave]) return cacheRua[chave];
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=br&bounded=1&viewbox=-40.75,-19.75,-40.05,-20.85&q=${encodeURIComponent(txt)}`;
+      const lista = await (await fetch(url, { headers: { "Accept-Language": "pt-BR" } })).json();
+      const vistos = new Set();
+      const res = lista.map(r => {
+        const id = bairroDoPonto([+r.lon, +r.lat]); if (!id) return null;
+        const nome = r.name || r.display_name.split(",")[0];
+        const k = nome + id; if (vistos.has(k)) return null; vistos.add(k);
+        return { tipo: "rua", id, nome, ponto: [+r.lat, +r.lon], icone: r.category === "highway" ? "🛣️" : "📌" };
+      }).filter(Boolean).slice(0, 3);
+      return (cacheRua[chave] = res);
+    } catch { return []; }
+  }
+
+  // Alfinete temporário no ponto escolhido (lugar, rua ou CEP)
+  let alfinete = null;
+  function marcarPonto(ponto, texto) {
+    if (alfinete) mapa.removeLayer(alfinete);
+    if (!ponto) return;
+    alfinete = L.marker(ponto, { icon: L.divIcon({ className: "alfinete-icone", iconSize: [34, 44], iconAnchor: [17, 44], html: `<span class="alfinete"></span>` }), keyboard: false, zIndexOffset: 1000 })
+      .bindTooltip(esc(texto), { permanent: true, direction: "top", offset: [0, -40], className: "rotulo-alfinete" }).addTo(mapa);
+  }
+
+  function escolher(i) {
+    const x = achados[i]; if (!x) return;
+    busca.value = ""; sug.hidden = true; busca.blur();
+    if (x.tipo === "mun") { marcarPonto(null); return abrirMun(x.id); }
+    if (!x.id) return toast("Achamos o endereço, mas não o bairro. Tente pelo nome do bairro.");
+    abrirBairro(x.id);
+    marcarPonto(x.ponto, x.tipo === "bairro" ? null : x.nome);
+    if (x.tipo !== "bairro") toast(`${x.nome.split(" · ")[0]} fica em ${BAIRRO[x.id].nome}.`);
+  }
+  busca.addEventListener("input", mostrarSugestoes);
+  busca.addEventListener("focus", () => busca.value.trim() && mostrarSugestoes());
+  busca.addEventListener("keydown", e => {
+    if (sug.hidden || !achados.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      marcado = (marcado + (e.key === "ArrowDown" ? 1 : -1) + achados.length) % achados.length;
+      sug.querySelectorAll("li[data-i]").forEach((li, i) => li.setAttribute("aria-selected", i === marcado));
+    } else if (e.key === "Enter") { e.preventDefault(); escolher(marcado); }
+    else if (e.key === "Escape") { sug.hidden = true; }
+  });
+  sug.addEventListener("mousedown", e => { const li = e.target.closest("[data-i]"); if (li) { e.preventDefault(); escolher(+li.dataset.i); } });
+  busca.addEventListener("blur", () => setTimeout(() => sug.hidden = true, 150));
+
+  // "Onde estou": usa a localização só no navegador, nada é guardado
   $("#btn-perto").onclick = () => {
     if (!navigator.geolocation) return toast("Seu navegador não informa a localização.");
     toast("Procurando onde você está…");
     navigator.geolocation.getCurrentPosition(p => {
-      const pt = [p.coords.longitude, p.coords.latitude];
-      const achado = Object.entries(BAIRRO).find(([, b]) => {
-        const g = b.feature.geometry, polys = g.type === "Polygon" ? [g.coordinates] : g.coordinates;
-        return polys.some(poly => dentro(pt, poly[0]));
-      });
-      if (achado) { abrirBairro(achado[0]); toast(`Você está em ${achado[1].nome}.`); }
+      const id = bairroDoPonto([p.coords.longitude, p.coords.latitude]);
+      if (id) { abrirBairro(id); marcarPonto([p.coords.latitude, p.coords.longitude], "Você está aqui"); toast(`Você está em ${BAIRRO[id].nome}.`); }
       else toast("Você parece estar fora da Grande Vitória. Use a busca.");
     }, () => toast("Não foi possível pegar a localização. Use a busca."), { timeout: 10000 });
   };
+
+  /* ---------- Lugares conhecidos no mapa ---------- */
+  LUGARES.forEach(l => {
+    l.marcador = L.marker([l.lat, l.lon], {
+      icon: L.divIcon({ className: "lugar-icone", iconSize: [14, 14], html: `<span class="lugar-mini" title="${esc(l.nome)}"></span>` }),
+      keyboard: false, riseOnHover: true
+    }).bindTooltip(() => `<b>${l.icone} ${esc(l.nome)}</b><span>Fica em ${esc(BAIRRO[l.bairro].nome)}, ${esc(MUN[BAIRRO[l.bairro].mun].nome)}</span><em>Toque para ver as demandas</em>`,
+      { className: "cartao-mapa", direction: "top", offset: [0, -10] })
+      .on("click", () => { abrirBairro(l.bairro); marcarPonto(null); });
+  });
+  rotulosProntos = true;
+
+  // Lugares e vizinhos de um bairro (para o painel)
+  function lugaresDe(id) { return LUGARES.filter(l => l.bairro === id); }
+  const vizinhosCache = {};
+  function vizinhosDe(id) {
+    if (vizinhosCache[id]) return vizinhosCache[id];
+    const pts = g => JSON.stringify(g.coordinates).match(/-?\d+\.\d+,-?\d+\.\d+/g) || [];
+    const meus = new Set(pts(BAIRRO[id].feature.geometry));
+    const viz = Object.entries(BAIRRO).filter(([oid, b]) => oid !== id && pts(b.feature.geometry).filter(p => meus.has(p)).length >= 2).map(([oid]) => oid);
+    return (vizinhosCache[id] = viz);
+  }
 
   /* ---------- Gaveta ---------- */
   function desenharGaveta() {
@@ -367,7 +609,7 @@
 
     // Cabeçalho
     let onde = "Região metropolitana", titulo = "Grande Vitória";
-    if (estado.bairro) { onde = `Bairro em ${MUN[estado.mun].nome}`; titulo = BAIRRO[estado.bairro].nome; }
+    if (estado.bairro) { onde = BAIRRO[estado.bairro].regiao ? `Área sem bairro definido em ${MUN[estado.mun].nome}` : `Bairro em ${MUN[estado.mun].nome}`; titulo = BAIRRO[estado.bairro].nome; }
     else if (estado.mun) { onde = `Cidade com ${nBairros(estado.mun)} bairros`; titulo = MUN[estado.mun].nome; }
     $("#g-onde").textContent = onde;
     $("#g-titulo").textContent = titulo;
@@ -386,6 +628,39 @@
         }).join("")}</div>
         <div class="urg-legenda">${niveis.map(u => `<span><i style="background:${u.cor}"></i>${u.nome} ${porUrg[u.nivel]}</span>`).join("")}</div>`;
     }
+
+    // Meta coletiva: no bairro, uma barra que todo mundo enche junto; fora dele, os bairros mais ativos
+    const meta = $("#g-meta");
+    if (estado.bairro && total.length) {
+      const nome = BAIRRO[estado.bairro].nome, falta = Math.max(0, META_BAIRRO - apoios);
+      meta.hidden = false;
+      meta.innerHTML = `<h3>Meta do bairro</h3>
+        <div class="mb-trilho" role="progressbar" aria-valuemin="0" aria-valuemax="${META_BAIRRO}" aria-valuenow="${Math.min(apoios, META_BAIRRO)}" aria-label="Apoios do bairro"><i style="width:${Math.min(100, apoios / META_BAIRRO * 100)}%"></i></div>
+        <p class="mb-texto">${falta ? `<b>${apoios}</b> de ${META_BAIRRO} apoios. Faltam <b>${falta}</b> para ${esc(nome)} bater a meta.` : `<b>Meta batida!</b> ${esc(nome)} já soma ${apoios} apoios.`}</p>
+        <button class="btn btn-ouro btn-pequeno" data-chamar>📣 Chamar vizinhos no WhatsApp</button>`;
+    } else if (!estado.bairro) {
+      const desde = Date.now() - 30 * 864e5, pts = {};
+      total.filter(d => new Date(d.criada_em) > desde && BAIRRO[d.bairro]).forEach(d => {
+        const p = (pts[d.bairro] ||= { n: 0, ap: 0 }); p.n++; p.ap += d.apoios || 0;
+      });
+      const top = Object.entries(pts).sort((a, b) => (b[1].ap + b[1].n) - (a[1].ap + a[1].n)).slice(0, 3);
+      meta.hidden = !top.length;
+      meta.innerHTML = `<h3>Bairros mais ativos <small>nos últimos 30 dias</small></h3>
+        <ol class="ranking">${top.map(([b, p], i) => `<li><button data-ir-bairro="${b}"><span class="pos">${i + 1}º</span><span class="rk-nome">${esc(BAIRRO[b].nome)}${estado.mun ? "" : ` <small>${esc(MUN[BAIRRO[b].mun].nome)}</small>`}</span><span class="rk-num">${plural(p.n, "demanda", "demandas")} · ${plural(p.ap, "apoio", "apoios")}</span></button></li>`).join("")}</ol>`;
+    } else meta.hidden = true;
+
+    // Cartaz com QR Code do lugar aberto
+    $("#btn-cartaz").href = `cartaz.html${estado.bairro ? `?b=${estado.bairro}` : estado.mun ? `?m=${estado.mun}` : ""}`;
+
+    // Bairro aberto: lugares conhecidos dentro dele e bairros vizinhos (ajudam a se localizar)
+    const perto = $("#g-perto");
+    if (estado.bairro) {
+      const lugs = lugaresDe(estado.bairro), viz = vizinhosDe(estado.bairro).sort((a, b) => BAIRRO[a].nome.localeCompare(BAIRRO[b].nome, "pt"));
+      perto.hidden = !lugs.length && !viz.length;
+      perto.innerHTML =
+        (lugs.length ? `<h3>Aqui fica</h3><div class="pilulas">${lugs.map(l => `<button class="pilula" data-lugar="${esc(l.nome)}">${l.icone} ${esc(l.nome)}</button>`).join("")}</div>` : "") +
+        (viz.length ? `<h3>Bairros vizinhos</h3><div class="pilulas">${viz.map(v => `<button class="pilula viz" data-ir-bairro="${v}">${esc(BAIRRO[v].nome)}${BAIRRO[v].mun !== estado.mun ? ` <small>${esc(MUN[BAIRRO[v].mun].nome)}</small>` : ""} →</button>`).join("")}</div>` : "");
+    } else perto.hidden = true;
 
     // Temas mais pedidos (lista com barras; clicar filtra)
     const temas = Object.entries(contarPor(total, "categoria")).sort((a, b) => b[1] - a[1]);
@@ -440,6 +715,7 @@
           <div class="meta">
             <div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
             <div class="meta-linha"><span>${falta ? `${ap} apoios, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}</span>
+              <button class="enviar" data-compartilhar="${esc(d.id)}" title="Enviar no WhatsApp" aria-label="Enviar esta demanda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.6-3.6-7.2-7.2l1.6-.4.8 1.8z" fill="currentColor"/></svg></button>
               <button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button></div>
           </div>
         </div>
@@ -449,6 +725,14 @@
 
   // Cliques dentro da gaveta
   $("#gaveta").addEventListener("click", async e => {
+    const vai = e.target.closest("[data-ir-bairro]");
+    if (vai) { marcarPonto(null); return abrirBairro(vai.dataset.irBairro); }
+    const lug = e.target.closest("[data-lugar]");
+    if (lug) {
+      const l = LUGARES.find(x => x.nome === lug.dataset.lugar);
+      if (l) { marcarPonto([l.lat, l.lon], l.nome); mapa.panTo([l.lat, l.lon]); }
+      return;
+    }
     const urg = e.target.closest(".urg-barra [data-urg]");
     if (urg) { estado.urg = estado.urg === +urg.dataset.urg ? null : +urg.dataset.urg; return atualizar(); }
     const tema = e.target.closest(".tema");
@@ -461,19 +745,30 @@
       document.querySelectorAll("[data-ordem]").forEach(b => b.setAttribute("aria-selected", b === ord));
       return desenharGaveta();
     }
+    const env = e.target.closest("[data-compartilhar]");
+    if (env) {
+      const d = estado.demandas.find(x => x.id === env.dataset.compartilhar); if (!d) return;
+      const ap = d.apoios || 0;
+      return compartilhar(`Apoie esta demanda em ${BAIRRO[d.bairro]?.nome}, ${MUN[d.mun]?.nome}: "${d.titulo}". ${ap ? `${plural(ap, "pessoa já apoiou", "pessoas já apoiaram")}.` : "Seja a primeira pessoa a apoiar."}`, `${URL_SITE}#d=${d.id}`);
+    }
+    if (e.target.closest("[data-chamar]")) {
+      const nome = BAIRRO[estado.bairro].nome, ap = noEscopo(estado.demandas).reduce((s, d) => s + (d.apoios || 0), 0);
+      return compartilhar(`Bora ajudar ${nome} a bater a meta de ${META_BAIRRO} apoios no Observatório Demanda Jovem? Já são ${ap}. Veja o que falta no bairro e apoie:`, `${URL_SITE}#b=${estado.bairro}`);
+    }
     const bt = e.target.closest("[data-apoiar]");
     if (bt) {
       const id = bt.dataset.apoiar, tirar = window.Banco.jaApoiei(id);
       bt.disabled = true;
       try {
         // clicou de novo? tira o apoio
-        if (tirar) await window.Banco.desapoiar(id); else await window.Banco.apoiar(id);
+        const r = tirar ? await window.Banco.desapoiar(id) : await window.Banco.apoiar(id);
         const d = estado.demandas.find(x => x.id === id);
-        if (d) d.apoios = Math.max(0, (d.apoios || 0) + (tirar ? -1 : 1));
+        // o banco devolve o total certo (conta apoios de outras pessoas também)
+        if (d) d.apoios = typeof r?.apoios === "number" ? r.apoios : Math.max(0, (d.apoios || 0) + (tirar ? -1 : 1));
         contadores(); desenharGaveta();
         $(`[data-apoiar="${CSS.escape(id)}"]`)?.classList.add(tirar ? "solta" : "pulsa");
         toast(tirar ? "Apoio retirado." : "Apoio registrado! Juntos a gente pesa mais.");
-      } catch { toast("Não deu agora. Tente de novo."); bt.disabled = false; }
+      } catch (e) { toast(e?.amigavel || "Não deu agora. Tente de novo."); bt.disabled = false; }
       return;
     }
     const ler = e.target.closest("[data-ler]");
@@ -522,7 +817,7 @@
   }
 
   function atualizar() {
-    desenharMascara(); desenharMapa(); desenharTrilha(); desenharGaveta(); atualizarRotulosBairro();
+    desenharMascara(); desenharMapa(); desenharTrilha(); desenharGaveta(); atualizarRotulos();
     const hash = estado.bairro ? `#b=${estado.bairro}` : estado.mun ? `#m=${estado.mun}` : "#mapa";
     history.replaceState(null, "", location.pathname + location.search + hash);
   }
@@ -535,8 +830,11 @@
   fMun.innerHTML = `<option value="">Escolha o município</option>` + ORDEM_MUN.map(id => `<option value="${id}">${esc(MUN[id].nome)}</option>`).join("");
   function preencherBairros(mun, sel) {
     const bs = Object.entries(BAIRRO).filter(([, b]) => b.mun === mun).sort((a, b) => a[1].nome.localeCompare(b[1].nome, "pt"));
+    const op = ([id, b]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(b.nome)}</option>`;
+    const reg = bs.filter(([, b]) => b.regiao);
     fBairro.innerHTML = `<option value="">${mun ? "Escolha o bairro" : "Escolha primeiro o município"}</option>` +
-      bs.map(([id, b]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${esc(b.nome)}</option>`).join("");
+      bs.filter(([, b]) => !b.regiao).map(op).join("") +
+      (reg.length ? `<optgroup label="Fora dos bairros (zona rural e outras áreas)">${reg.map(op).join("")}</optgroup>` : "");
     fBairro.disabled = !mun;
   }
   fMun.onchange = () => { preencherBairros(fMun.value); validar(); };
@@ -612,10 +910,12 @@
   function irPara(p) {
     form.passo = p;
     document.querySelectorAll(".passo").forEach(el => el.hidden = +el.dataset.passo !== p);
-    $("#barra-progresso").style.width = `${Math.min(p, 4) / 4 * 100}%`;
+    // Registro rápido: são 3 passos. "Detalhes" (passo 4) é opcional.
+    $("#barra-progresso").style.width = `${Math.min(p, 3) / 3 * 100}%`;
     $("#modal-rodape").hidden = p === 5;
     $("#btn-anterior").style.visibility = p === 1 ? "hidden" : "visible";
-    $("#btn-proximo").textContent = p === 4 ? "Publicar demanda" : "Continuar";
+    $("#btn-proximo").textContent = p >= 3 ? "Publicar demanda" : "Continuar";
+    $("#btn-detalhes").hidden = p !== 3;
     moderar(); validar();
     const foco = document.querySelector(`.passo[data-passo="${p}"] select, .passo[data-passo="${p}"] input, .passo[data-passo="${p}"] button`);
     foco?.focus({ preventScroll: true });
@@ -638,6 +938,22 @@
   $("#btn-fechar").onclick = () => dlg.close();
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
   $("#btn-anterior").onclick = () => irPara(Math.max(1, form.passo - 1));
+  $("#btn-detalhes").onclick = () => { if (passoValido(3)) irPara(4); else toast("Escreva o título e escolha a urgência primeiro."); };
+
+  // "Usar onde estou agora": acha o bairro pelo GPS (a localização não é guardada)
+  $("#f-perto").onclick = () => {
+    if (!navigator.geolocation) return toast("Seu navegador não permite achar a localização.");
+    const bt = $("#f-perto"), txt = bt.textContent;
+    bt.disabled = true; bt.textContent = "📍 Procurando…";
+    const fim = () => { bt.disabled = false; bt.textContent = txt; };
+    navigator.geolocation.getCurrentPosition(pos => {
+      fim();
+      const id = bairroDoPonto([pos.coords.longitude, pos.coords.latitude]);
+      if (!id) return toast("Parece que você está fora da Grande Vitória. Escolha o bairro na lista.");
+      fMun.value = BAIRRO[id].mun; preencherBairros(BAIRRO[id].mun, id); validar();
+      toast(`Achamos: ${BAIRRO[id].nome}, ${MUN[BAIRRO[id].mun].nome}. Confira e continue.`);
+    }, () => { fim(); toast("Não deu para pegar sua localização. Escolha o bairro na lista."); }, { timeout: 10000, maximumAge: 60000 });
+  };
 
   // Animação de publicação: brilho, anéis, confete nas cores do Demanda Jovem
   function festejar() {
@@ -659,7 +975,7 @@
   let ultima = null;
   $("#btn-proximo").onclick = async () => {
     if (!passoValido(form.passo)) return;
-    if (form.passo < 4) return irPara(form.passo + 1);
+    if (form.passo < 3) return irPara(form.passo + 1);
     moderar();
     if (!checagem.ok) return validar();
     if (!window.Moderacao.podeEnviar()) return toast("Você já enviou várias demandas agora. Espere uns minutos e tente de novo.");
@@ -682,20 +998,15 @@
       $("#festa-bairro").textContent = BAIRRO[ultima.bairro]?.nome || "seu bairro";
       irPara(5);
       festejar();
-    } catch {
-      toast("Não foi possível salvar. Verifique a internet e tente de novo.");
+    } catch (e) {
+      toast(e?.amigavel || "Não foi possível salvar. Verifique a internet e tente de novo.");
       validar();
     }
   };
   $("#btn-ver-mapa").onclick = () => { dlg.close(); if (ultima) abrirBairro(ultima.bairro); $("#mapa").scrollIntoView({ behavior: "smooth" }); };
-  $("#btn-compartilhar").onclick = async () => {
-    const url = location.href.split("#")[0] + (ultima ? `#b=${ultima.bairro}` : "");
-    const texto = ultima ? `Registrei uma demanda em ${BAIRRO[ultima.bairro].nome}: "${ultima.titulo}". Apoie também no Observatório Demanda Jovem!` : "Observatório Demanda Jovem";
-    try {
-      if (navigator.share) await navigator.share({ title: "Observatório Demanda Jovem", text: texto, url });
-      else { await navigator.clipboard.writeText(`${texto} ${url}`); toast("Link copiado! Cole no seu grupo 😉"); }
-    } catch { /* pessoa cancelou */ }
-  };
+  $("#btn-compartilhar").onclick = () => compartilhar(
+    ultima ? `Registrei uma demanda em ${BAIRRO[ultima.bairro].nome}: "${ultima.titulo}". Apoie também no Observatório Demanda Jovem!` : "Observatório Demanda Jovem: o que falta no seu bairro?",
+    ultima ? `${URL_SITE}#d=${ultima.id}` : URL_SITE);
 
   /* ---------- Dados abertos (CSV) ---------- */
   $("#btn-exportar").onclick = () => {
@@ -716,14 +1027,53 @@
   /* ---------- Início ---------- */
   // o mesmo filtro vale para o que chega do banco: o que escapar não aparece
   const limpa = d => d.exemplo || window.Moderacao.checar({ titulo: d.titulo, descricao: d.descricao, referencia: d.referencia, sugestao: d.sugestao }).ok;
-  try { estado.demandas = (await window.Banco.listar()).filter(limpa); }
+  try { estado.demandas = (await window.Banco.listar()).map(migrar).filter(limpa); }
   catch { toast("Não foi possível carregar as demandas."); }
   contadores();
   rotulosMun(true);
+  // Abertura: um "pulso" da semana (prova social) embaixo da busca
+  {
+    const dias = n => estado.demandas.filter(d => Date.now() - new Date(d.criada_em) < n * 864e5);
+    const janela = dias(7).length ? 7 : 30, rec = dias(janela);
+    if (rec.length) {
+      // mesmo critério do ranking da gaveta: demandas + apoios nos últimos 30 dias
+      const pts = {};
+      dias(30).forEach(d => { pts[d.bairro] = (pts[d.bairro] || 0) + 1 + (d.apoios || 0); });
+      const [topo] = Object.entries(pts).sort((a, b) => b[1] - a[1]);
+      $("#hero-pulso").innerHTML = `<i class="ponto-vivo" aria-hidden="true"></i><b>${plural(rec.length, "demanda nova", "demandas novas")}</b> ${janela === 7 ? "nesta semana" : "neste mês"}` +
+        (topo && BAIRRO[topo[0]] ? ` · <button class="link-claro" data-hero-bairro="${topo[0]}">${esc(BAIRRO[topo[0]].nome)}</button> é o bairro mais ativo` : "");
+      $("#hero-pulso").hidden = false;
+    }
+  }
+  const irAoMapa = () => $("#mapa").scrollIntoView({ behavior: SEM_ANIM ? "instant" : "smooth" });
+  $("#hero-pulso").addEventListener("click", e => {
+    const b = e.target.closest("[data-hero-bairro]"); if (b) { irAoMapa(); abrirBairro(b.dataset.heroBairro); }
+  });
+  // A busca da abertura leva para o mapa e já procura lá
+  $("#hero-busca").addEventListener("submit", e => {
+    e.preventDefault();
+    irAoMapa();
+    const q = $("#hero-q").value.trim(), campo = $("#busca");
+    campo.value = q;
+    setTimeout(() => { campo.focus({ preventScroll: true }); if (q) campo.dispatchEvent(new Event("input", { bubbles: true })); }, SEM_ANIM ? 0 : 450);
+  });
+
   const h = location.hash;
-  // link compartilhado (#b= bairro, #m= cidade): já abre direto no mapa
-  if (/^#[bm]=/.test(h)) document.querySelector("#mapa").scrollIntoView({ behavior: "instant" });
-  if (h.startsWith("#b=") && BAIRRO[h.slice(3)]) abrirBairro(h.slice(3));
+  // link compartilhado (#d= demanda, #b= bairro, #m= cidade): já abre direto no mapa
+  if (/^#[bmd]=/.test(h)) document.querySelector("#mapa").scrollIntoView({ behavior: "instant" });
+  const dLink = h.startsWith("#d=") && estado.demandas.find(d => d.id === h.slice(3));
+  if (dLink && BAIRRO[dLink.bairro]) {
+    // destaca a demanda do link: aberta, no topo e brilhando por uns segundos
+    estado.expandidos.add(dLink.id); estado.novaId = dLink.id;
+    estado.ordem = "recentes";
+    abrirBairro(dLink.bairro);
+    setTimeout(() => {
+      const card = document.querySelector(".card.nova"), rolo = document.querySelector(".gaveta-rolagem");
+      if (card && rolo) rolo.scrollTo({ top: rolo.scrollTop + card.getBoundingClientRect().top - rolo.getBoundingClientRect().top - 16, behavior: "instant" });
+    }, 700);
+    setTimeout(() => { estado.novaId = null; }, 8000);
+  }
+  else if (h.startsWith("#b=") && BAIRRO[h.slice(3)]) abrirBairro(h.slice(3));
   else if (h.startsWith("#m=") && MUN[h.slice(3)]) abrirMun(h.slice(3));
   else atualizar();
 })();

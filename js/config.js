@@ -8,18 +8,25 @@ window.CONFIG = {
   // Onde guardar as demandas.
   // "local"    = só neste navegador (bom para testar; ninguém mais vê).
   // "supabase" = banco de dados online compartilhado (próximo passo).
-  armazenamento: "local",
+  armazenamento: "supabase",
 
   supabase: {
-    url: "",      // ex.: https://xxxx.supabase.co
-    chave: ""     // chave pública "anon" (pode ficar no site)
+    url: "https://brabvgyqzcwwzzrvdjjc.supabase.co",
+    chave: "sb_publishable_SGyexXGS-q2GJM0mH-g6iA_RarMY8Sy" // chave PÚBLICA (publishable). Nunca coloque aqui a secret key.
   },
 
   // Mostrar demandas de exemplo na primeira visita (marcadas como "exemplo").
-  exemplos: true,
+  exemplos: false,
 
   // Meta de apoios: a barra de cada demanda enche até este número.
   metaApoios: 50,
+
+  // Meta coletiva de cada bairro: soma dos apoios de todas as demandas dele.
+  metaBairro: 100,
+
+  // Endereço público do site (ex.: https://ryanja-blip.github.io/observatorio-demandas/).
+  // Usado nos links de compartilhar e no QR Code dos cartazes. Vazio = usa o endereço atual.
+  urlPublica: "https://ryanja-blip.github.io/observatorio-demandas/",
 
   categorias: [
     { id: "educacao",     nome: "Educação",              icone: "📚" },
