@@ -1,0 +1,77 @@
+# ==============================================
+# .gitignore - arquivos que o Git NÃO deve enviar
+# ==============================================
+
+# --- Segredos e variáveis de ambiente ---
+# Guardam senhas, chaves de API e tokens. Nunca vão para o GitHub.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Dependências (baixadas de novo com npm install) ---
+node_modules/
+jspm_packages/
+bower_components/
+.pnpm-store/
+
+# --- Builds e arquivos gerados ---
+dist/
+build/
+out/
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+.astro/
+.vercel/
+.netlify/
+.cache/
+.parcel-cache/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# --- Logs ---
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Python (caso use scripts de dados) ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# --- Arquivos de sistema ---
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+# macOS
+.DS_Store
+._*
+# Linux
+*~
+
+# --- Editores ---
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# --- Temporários ---
+tmp/
+temp/
+*.tmp
+
+# --- Configurações locais do Claude ---
+.claude/settings.local.json
