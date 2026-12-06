@@ -82,7 +82,7 @@
   const ControleLeitura = L.Control.extend({
     onAdd() {
       const caixa = L.DomUtil.create("div", "leitura");
-      caixa.innerHTML = `<button class="leitura-botao" aria-expanded="false" aria-controls="leitura-painel" title="Ver melhor: letra maior, contraste, nomes">Aa</button>
+      caixa.innerHTML = `<button class="leitura-botao" aria-expanded="false" aria-controls="leitura-painel" title="Ver melhor: letra maior, contraste, nomes"><b aria-hidden="true">Aa</b> Ver melhor</button>
         <div class="leitura-painel" id="leitura-painel" role="group" aria-label="Opções de leitura" hidden>
           <b>Ver melhor</b>
           ${OPCOES_LEITURA.map(o => `<button class="chave" role="switch" aria-checked="${pref(o.cl)}" data-cl="${o.cl}"><span class="chave-txt">${o.nome}<small>${o.desc}</small></span><i aria-hidden="true"></i></button>`).join("")}
@@ -712,7 +712,7 @@
           ${estado.bairro ? "" : `<div class="onde">📍 ${esc(b?.nome || "?")}, ${esc(MUN[d.mun]?.nome || "")}</div>`}
           <div class="meta">
             <div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
-            <div class="meta-linha"><span>${falta ? `${ap} apoios, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
+            <div class="meta-linha"><span>${falta ? `${plural(ap, "apoio", "apoios")}, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
               <button class="enviar" data-compartilhar="${esc(d.id)}" title="Enviar no WhatsApp" aria-label="Enviar esta demanda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.6-3.6-7.2-7.2l1.6-.4.8 1.8z" fill="currentColor"/></svg></button>
               <button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button></div>
           </div>
@@ -930,7 +930,16 @@
     if (p === 4) return checagem.ok;
     return true;
   }
-  function validar() { $("#btn-proximo").disabled = !passoValido(form.passo); }
+  function validar() {
+    const ok = passoValido(form.passo);
+    $("#btn-proximo").disabled = !ok;
+    // diz o que falta, em vez de só deixar o botão apagado
+    let falta = [];
+    if (!ok && form.passo === 1) falta = [!fMun.value && "a cidade", !fBairro.value && "o bairro"];
+    if (!ok && form.passo === 3) falta = [$("#f-titulo").value.trim().length < 5 && "um título (5 letras ou mais)", !form.urgencia && "a urgência"];
+    falta = falta.filter(Boolean);
+    $("#falta").textContent = falta.length && checagem.ok ? `Para continuar, falta ${falta.join(" e ")}.` : "";
+  }
 
   function irPara(p) {
     form.passo = p;
@@ -941,6 +950,7 @@
     $("#btn-anterior").style.visibility = p === 1 ? "hidden" : "visible";
     $("#btn-proximo").textContent = p >= 3 ? "Publicar demanda" : "Continuar";
     $("#btn-detalhes").hidden = p !== 3;
+    $("#passo-n").textContent = p <= 3 ? `Passo ${p} de 3` : p === 4 ? "Detalhes (opcional)" : "Pronto!";
     moderar(); validar();
     const foco = document.querySelector(`.passo[data-passo="${p}"] select, .passo[data-passo="${p}"] input, .passo[data-passo="${p}"] button`);
     foco?.focus({ preventScroll: true });
@@ -1117,7 +1127,13 @@
     irAoMapa();
     const q = $("#hero-q").value.trim(), campo = $("#busca");
     campo.value = q;
-    setTimeout(() => { campo.focus({ preventScroll: true }); if (q) campo.dispatchEvent(new Event("input", { bubbles: true })); }, SEM_ANIM ? 0 : 450);
+    setTimeout(() => {
+      campo.focus({ preventScroll: true });
+      if (!q) return;
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+      // nome exato ou um resultado só: já abre direto, sem precisar tocar de novo
+      if (achados.length === 1 || (achados[0] && achados[0].chave.split(" ")[0] === semAcento(q) && achados[0].tipo !== "rua")) escolher(0);
+    }, SEM_ANIM ? 0 : 450);
   });
 
   const h = location.hash;

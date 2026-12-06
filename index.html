@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
+  <a class="pular" href="#mapa">Pular para o mapa</a>
 
   <!-- ===== Topo ===== -->
   <header class="topo">
@@ -81,7 +82,7 @@
     <div class="navega">
       <div class="busca" role="combobox" aria-expanded="false" aria-owns="sugestoes" aria-haspopup="listbox">
         <span class="lupa" aria-hidden="true">⌕</span>
-        <input id="busca" type="search" placeholder="Bairro, rua, CEP ou lugar conhecido" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
+        <input id="busca" type="search" aria-label="Procurar bairro, rua, CEP ou lugar conhecido" placeholder="Bairro, rua, CEP ou lugar conhecido" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
         <button class="perto" id="btn-perto" title="Encontrar o bairro onde estou" aria-label="Encontrar o bairro onde estou">◎</button>
       </div>
       <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
@@ -220,10 +221,11 @@
   </footer>
 
   <!-- ===== Formulário (modal em passos) ===== -->
-  <dialog id="form-dialog" class="modal">
+  <dialog id="form-dialog" class="modal" aria-label="Registrar demanda">
     <form id="form-demanda" novalidate>
       <header class="modal-cabeca">
-        <div class="progresso"><i id="barra-progresso"></i></div>
+        <span class="passo-n" id="passo-n" aria-live="polite">Passo 1 de 3</span>
+        <div class="progresso" aria-hidden="true"><i id="barra-progresso"></i></div>
         <button type="button" class="fechar" id="btn-fechar" aria-label="Fechar">×</button>
       </header>
 
@@ -241,7 +243,7 @@
 
       <fieldset class="passo" data-passo="2" hidden>
         <legend>Qual é o tema?</legend>
-        <div class="grade-categorias" id="f-categorias"></div>
+        <div class="grade-categorias" id="f-categorias" role="radiogroup" aria-label="Tema da demanda"></div>
       </fieldset>
 
       <fieldset class="passo" data-passo="3" hidden>
@@ -255,7 +257,7 @@
         </label>
         <div class="urgencia-escolha">
           <span class="rotulo">Qual a urgência?</span>
-          <div class="urgencias" id="f-urgencias"></div>
+          <div class="urgencias" id="f-urgencias" role="radiogroup" aria-label="Urgência"></div>
         </div>
         <div class="privacidade" id="aviso-privacidade" aria-live="polite">🔒 Tudo aqui fica <b>público</b>. Não escreva nomes, telefones, e-mails, documentos ou endereços de pessoas.</div>
       </fieldset>
@@ -317,6 +319,7 @@
         </div>
       </div>
 
+      <p class="falta" id="falta" aria-live="polite"></p>
       <footer class="modal-rodape" id="modal-rodape">
         <button type="button" class="btn btn-contorno-escuro" id="btn-anterior">Voltar</button>
         <button type="button" class="btn btn-contorno-escuro" id="btn-detalhes" hidden>+ Detalhes</button>

@@ -11,7 +11,7 @@
   --areia: #E5DDD0;
   --mata: #011A0A;          /* verde quase preto */
   --grafite: #263139;
-  --aco: #4F7F8A;
+  --aco: #3F6B75;           /* escurecido em dez/2026 para passar no contraste AA */
   --nevoa: #B8CDD1;
   --es-azul: #8DC3E8;       /* faixa da bandeira do ES */
   --es-rosa: #F0A5C0;
@@ -613,3 +613,25 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
 .como-curto b { color: var(--petroleo); }
 @media (max-width: 900px) { .como-curto ol { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 480px) { .como-curto li { font-size: .88rem; } }
+
+/* ===== Acessibilidade e clareza (dez/2026) ===== */
+.passo-n { flex: none; font-size: .78rem; font-weight: 700; color: var(--aco); white-space: nowrap; }
+.falta { margin: 0; padding: 0 1.4rem; font-size: .85rem; color: #9A3550; }
+.falta:empty { display: none; }
+/* alvos de toque de pelo menos 24px (WCAG 2.2) para links e botões de texto */
+.denunciar, .link, .link-claro, .link-rodape, .rodape nav a, .topo-nav > a:not(.topo-insta), .ler { display: inline-block; padding-block: .3rem; min-height: 24px; }
+@media (pointer: coarse) { .denunciar { padding: .45rem .2rem; } }
+/* celular: o botão principal ocupa a linha toda; Voltar e Detalhes ficam embaixo */
+@media (max-width: 480px) {
+  .modal-rodape { flex-wrap: wrap; }
+  .modal-rodape #btn-proximo { order: -1; flex: 1 0 100%; }
+  .modal-rodape #btn-detalhes { margin-left: auto; }
+}
+.pular { position: absolute; left: 1rem; top: -100px; z-index: 3000; padding: .7rem 1rem; border-radius: 12px; background: var(--ouro); color: var(--mata); font-weight: 700; text-decoration: none; }
+.pular:focus { top: .6rem; }
+/* botão "Aa" com o nome escrito: mais fácil de entender */
+.leitura-botao { width: auto; display: inline-flex; align-items: center; gap: .35rem; padding: 0 .7rem; font: 700 13px var(--fonte); }
+.leitura-botao b { font: 800 15px var(--fonte-titulo); }
+
+/* o alvo de toque acima não pode reexibir o que é só do computador */
+@media (max-width: 600px) { .topo-nav > a.so-desktop { display: none; } .topo-nav .btn { white-space: nowrap; } }
