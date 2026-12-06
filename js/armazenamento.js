@@ -4,7 +4,7 @@
    Assim, trocar de "local" para um banco online não muda o app.
 
    Formato de uma demanda:
-   { id, mun, bairro, categoria, urgencia (1-4), titulo, descricao,
+   { id, mun, bairro, categoria, urgencia (1-4, calculada pelo banco), urgencia_motivo, titulo, descricao,
      desde, afetados, referencia, sugestao, perfil, apoios, criada_em (ISO), exemplo (true/false) }
    Repare: nenhum dado pessoal (nome, e-mail, telefone) é guardado.
    ========================================================= */
@@ -38,7 +38,9 @@
     },
     async salvar(d) {
       const dados = await this.listar();
-      const nova = { ...d, id: novoId(), apoios: 0, criada_em: new Date().toISOString(), exemplo: false };
+      // modo local (só para testes): urgência pelo tema. No banco online a regra completa está em docs/supabase-v3.sql
+      const tema = { saneamento: 3, saude: 3, seguranca: 3, moradia: 3, infra: 2, mobilidade: 2, ambiente: 2, educacao: 2, assistencia: 2 };
+      const nova = { urgencia: tema[d.categoria] || 1, urgencia_motivo: "Calculada pelo tema (modo de teste).", ...d, id: novoId(), apoios: 0, criada_em: new Date().toISOString(), exemplo: false };
       dados.push(nova);
       localStorage.setItem(CHAVE, JSON.stringify(dados));
       return nova;
@@ -103,6 +105,8 @@
     return e;
   }
   const CAMPOS = "id,mun,bairro,categoria,urgencia,titulo,descricao,desde,afetados,referencia,sugestao,perfil,apoios,criada_em,exemplo";
+  // urgencia_motivo só existe depois do docs/supabase-v3.sql; sem ele, o site segue funcionando
+  let comMotivo = true;
   const Supabase = {
     _h() {
       const k = window.CONFIG.supabase.chave;
@@ -118,13 +122,23 @@
       return r.json();
     },
     async listar() {
-      const r = await fetch(this._u(`demandas?select=${CAMPOS}&order=criada_em.desc&limit=5000`), { headers: this._h() });
+      const pedir = () => fetch(this._u(`demandas?select=${CAMPOS}${comMotivo ? ",urgencia_motivo" : ""}&order=criada_em.desc&limit=5000`), { headers: this._h() });
+      let r = await pedir();
+      if (!r.ok && comMotivo) { comMotivo = false; r = await pedir(); }
       if (!r.ok) throw await falha(r, "Falha ao carregar demandas");
       return r.json();
     },
+    // Depois de um apoio a urgência pode subir: busca a urgência nova desta demanda
+    async _urgencia(id) {
+      if (!comMotivo) return {};
+      try {
+        const r = await fetch(this._u(`demandas?id=eq.${encodeURIComponent(id)}&select=urgencia,urgencia_motivo`), { headers: this._h() });
+        return r.ok ? ((await r.json())[0] || {}) : {};
+      } catch { return {}; }
+    },
     salvar(d) { return this._rpc("registrar", { d, aparelho: aparelho() }, "Falha ao salvar"); },
-    async apoiar(id) { return { apoios: await this._rpc("apoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao apoiar") }; },
-    async desapoiar(id) { return { apoios: await this._rpc("desapoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao tirar apoio") }; },
+    async apoiar(id) { const apoios = await this._rpc("apoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao apoiar"); return { ...(await this._urgencia(id)), apoios }; },
+    async desapoiar(id) { const apoios = await this._rpc("desapoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao tirar apoio"); return { ...(await this._urgencia(id)), apoios }; },
     denunciar(id) { return this._rpc("denunciar", { demanda_id: id, aparelho: aparelho() }, "Falha ao denunciar"); },
     // O botão "Denunciar" só aparece se o banco já tem a função (docs/supabase-v2.sql).
     // Teste sem gravar nada: um aparelho inválido é recusado pela função, se ela existir.

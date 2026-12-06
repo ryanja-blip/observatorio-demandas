@@ -706,6 +706,7 @@
         <div>
           <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}</div>
           <h4>${esc(d.titulo)}</h4>
+          ${d.urgencia_motivo ? `<p class="card-porque"><span aria-hidden="true">⚖️</span> <b>Por que ${u.nome}?</b> ${esc(d.urgencia_motivo)}</p>` : ""}
           ${d.descricao ? `<p class="card-texto">${esc(d.descricao)}</p>` : ""}
           ${extras.length ? `<dl class="card-extras">${extras.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${longo ? `<button class="ler" data-ler aria-expanded="${aberto}">${aberto ? "Mostrar menos" : "Ler tudo"}</button>` : ""}
@@ -775,6 +776,8 @@
         const d = estado.demandas.find(x => x.id === id);
         // o banco devolve o total certo (conta apoios de outras pessoas também)
         if (d) d.apoios = typeof r?.apoios === "number" ? r.apoios : Math.max(0, (d.apoios || 0) + (tirar ? -1 : 1));
+        // muitos apoios sobem a urgência: o banco devolve a urgência nova
+        if (d && r?.urgencia) { d.urgencia = r.urgencia; d.urgencia_motivo = r.urgencia_motivo; }
         contadores(); desenharGaveta();
         $(`[data-apoiar="${CSS.escape(id)}"]`)?.classList.add(tirar ? "solta" : "pulsa");
         toast(tirar ? "Apoio retirado." : "Apoio registrado! Juntos a gente pesa mais.");
@@ -849,7 +852,7 @@
 
   /* ---------- Formulário em passos ---------- */
   const dlg = $("#form-dialog");
-  const form = { passo: 1, categoria: null, urgencia: null };
+  const form = { passo: 1, categoria: null };
   const fMun = $("#f-mun"), fBairro = $("#f-bairro");
 
   fMun.innerHTML = `<option value="">Escolha o município</option>` + ORDEM_MUN.map(id => `<option value="${id}">${esc(MUN[id].nome)}</option>`).join("");
@@ -873,18 +876,6 @@
     document.querySelectorAll(".cat-op").forEach(x => x.setAttribute("aria-checked", x === b));
     validar();
     setTimeout(() => irPara(3), 280); // avança sozinho: fica mais fluido
-  });
-
-  $("#f-urgencias").innerHTML = urgencias.map(u =>
-    `<button type="button" class="urg-op" role="radio" aria-checked="false" data-urg="${u.nivel}"><i style="background:${u.cor}"></i>${u.nome}</button>`).join("")
-    + "";
-  $("#f-urgencias").insertAdjacentHTML("afterend", `<p class="urg-desc" id="urg-desc"></p>`);
-  $("#f-urgencias").addEventListener("click", e => {
-    const b = e.target.closest("[data-urg]"); if (!b) return;
-    form.urgencia = +b.dataset.urg;
-    document.querySelectorAll(".urg-op").forEach(x => x.setAttribute("aria-checked", x === b));
-    $("#urg-desc").textContent = URG[form.urgencia].texto;
-    validar();
   });
 
   // Escolhas em "chips" (passo 4): "desde" é uma só, "afetados" pode ser vários
@@ -926,7 +917,7 @@
   function passoValido(p) {
     if (p === 1) return fMun.value && fBairro.value;
     if (p === 2) return !!form.categoria;
-    if (p === 3) return $("#f-titulo").value.trim().length >= 5 && form.urgencia && checagem.ok;
+    if (p === 3) return $("#f-titulo").value.trim().length >= 5 && checagem.ok;
     if (p === 4) return checagem.ok;
     return true;
   }
@@ -936,7 +927,7 @@
     // diz o que falta, em vez de só deixar o botão apagado
     let falta = [];
     if (!ok && form.passo === 1) falta = [!fMun.value && "a cidade", !fBairro.value && "o bairro"];
-    if (!ok && form.passo === 3) falta = [$("#f-titulo").value.trim().length < 5 && "um título (5 letras ou mais)", !form.urgencia && "a urgência"];
+    if (!ok && form.passo === 3) falta = [$("#f-titulo").value.trim().length < 5 && "um título (5 letras ou mais)"];
     falta = falta.filter(Boolean);
     $("#falta").textContent = falta.length && checagem.ok ? `Para continuar, falta ${falta.join(" e ")}.` : "";
   }
@@ -959,15 +950,15 @@
 
   function abrirForm(cat) {
     $("#form-demanda").reset();
-    form.categoria = form.urgencia = null;
-    document.querySelectorAll(".cat-op, .urg-op, #f-desde .chip").forEach(x => x.setAttribute("aria-checked", "false"));
+    form.categoria = null;
+    document.querySelectorAll(".cat-op, #f-desde .chip").forEach(x => x.setAttribute("aria-checked", "false"));
     // veio de um tema da capa: o tema já fica escolhido
     if (typeof cat === "string" && CAT[cat]) {
       form.categoria = cat;
       $(`.cat-op[data-cat="${cat}"]`)?.setAttribute("aria-checked", "true");
     }
     document.querySelectorAll("#f-afetados .chip").forEach(x => x.setAttribute("aria-pressed", "false"));
-    $("#urg-desc").textContent = ""; $("#f-contador").textContent = "0";
+    $("#f-contador").textContent = "0";
     $("#festa").classList.remove("acende");
     fMun.value = estado.mun || "";
     preencherBairros(estado.mun, estado.bairro);
@@ -1023,7 +1014,7 @@
     try {
       const afetados = [...document.querySelectorAll('#f-afetados .chip[aria-pressed="true"]')].map(b => b.textContent).join(", ");
       ultima = await window.Banco.salvar({
-        mun: fMun.value, bairro: fBairro.value, categoria: form.categoria, urgencia: form.urgencia,
+        mun: fMun.value, bairro: fBairro.value, categoria: form.categoria,
         titulo: $("#f-titulo").value.trim(), descricao: $("#f-descricao").value.trim(),
         desde: $('#f-desde .chip[aria-checked="true"]')?.textContent || "", afetados,
         referencia: $("#f-referencia").value.trim(), sugestao: $("#f-sugestao").value.trim(),
@@ -1036,6 +1027,9 @@
       contadores(); atualizar();
       if (estado.bairro !== ultima.bairro) abrirBairro(ultima.bairro);
       $("#festa-bairro").textContent = BAIRRO[ultima.bairro]?.nome || "seu bairro";
+      const fu = $("#festa-urg"), uu = URG[ultima.urgencia];
+      fu.hidden = !(uu && ultima.urgencia_motivo);
+      if (!fu.hidden) fu.innerHTML = `Urgência calculada: <b>${uu.nome}</b>. ${esc(ultima.urgencia_motivo)}`;
       irPara(5);
       festejar();
     } catch (e) {

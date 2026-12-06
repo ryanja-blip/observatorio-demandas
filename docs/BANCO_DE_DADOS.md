@@ -48,3 +48,22 @@ update public.demandas set oculta = true where id = 'COLE-O-ID-AQUI';
 ```
 
 Também dá para fazer pelo **Table Editor**: abra `demandas`, ache a linha e marque `oculta` como `true`.
+
+## Urgência automática (atualização 3)
+
+Quem registra não escolhe mais a urgência. O banco calcula, igual para todos, com o arquivo [`supabase-v3.sql`](supabase-v3.sql):
+
+1. **Tema:** Saneamento, Saúde, Segurança e Moradia começam em *Alta*; Iluminação, Transporte, Meio ambiente, Educação e Assistência em *Média*; o resto em *Baixa*.
+2. **Palavras no texto:** "alagamento", "fio solto", "sem água", "tiroteio"… sobem para *Urgente*; "buraco", "escuro", "esgoto", "sem médico"… sobem para *Alta*.
+3. **Apoios:** 10 apoios sobem 1 nível; 30 apoios sobem 2.
+
+Cada demanda mostra o motivo ("Por que Alta?"). Para ajustar as regras, no **SQL Editor**:
+
+```sql
+-- mudar o peso de um tema
+update privado.urgencia_tema set nivel = 3 where categoria = 'educacao';
+-- incluir uma palavra (2 Média, 3 Alta, 4 Urgente)
+insert into privado.urgencia_palavras values ('vazamento', 3);
+-- recalcular tudo depois de mudar
+update public.demandas set apoios = apoios;
+```

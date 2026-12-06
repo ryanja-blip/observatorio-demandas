@@ -635,3 +635,9 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
 
 /* o alvo de toque acima não pode reexibir o que é só do computador */
 @media (max-width: 600px) { .topo-nav > a.so-desktop { display: none; } .topo-nav .btn { white-space: nowrap; } }
+
+/* Urgência automática (docs/supabase-v3.sql) */
+.urg-auto { margin: 0; padding: .7rem .9rem; border-radius: 12px; background: #fff; border: 1px dashed var(--areia); font-size: .85rem; line-height: 1.45; color: #4a5860; }
+.card-porque { margin: .15rem 0 .45rem; font-size: .8rem; line-height: 1.4; color: #5a666c; }
+.card-porque b { color: var(--petroleo); }
+.festa-urg { font-size: .9rem; color: #4a5860; max-width: 34ch; margin: .2rem auto 1rem; }
