@@ -19,6 +19,8 @@
 
   // Apoios que ESTE navegador já deu (para não apoiar duas vezes e para poder desfazer).
   const meusApoios = new Set(JSON.parse(localStorage.getItem(CHAVE_APOIOS) || "[]"));
+  const CHAVE_DENUNCIAS = "dj_denuncias_v1";
+  const minhasDenuncias = new Set(JSON.parse(localStorage.getItem(CHAVE_DENUNCIAS) || "[]"));
   function lembrarApoio(id, sim = true) {
     sim ? meusApoios.add(id) : meusApoios.delete(id);
     localStorage.setItem(CHAVE_APOIOS, JSON.stringify([...meusApoios]));
@@ -55,6 +57,8 @@
       localStorage.setItem(CHAVE, JSON.stringify(dados));
       return d;
     },
+    async denunciar() { return false; },  // no modo local não há para quem denunciar
+    async temDenuncia() { return false; },
     async limparExemplos() {
       const dados = (await this.listar()).filter(d => !d.exemplo);
       localStorage.setItem(CHAVE, JSON.stringify(dados));
@@ -83,6 +87,11 @@
     limite_aparelho: "Você já enviou 3 demandas nos últimos 10 minutos. Espere um pouco e tente de novo.",
     limite_geral: "Muita gente enviando agora. Tente de novo em um minuto.",
     sem_links: "Links e e-mails não são permitidos no texto.",
+    limite_dia: "Você já enviou 10 demandas hoje. Obrigado! Volte amanhã para registrar mais.",
+    limite_denuncias: "Você já fez muitas denúncias hoje. Obrigado por ajudar a cuidar do mapa.",
+    palavrao: "O texto tem palavrão ou ofensa. Conte o problema sem xingar.",
+    dado_pessoal: "Parece que tem telefone, e-mail, CPF ou outro dado pessoal no texto. Apague: aqui tudo é público.",
+    repetido: "Tem letras repetidas demais no texto.",
     nao_encontrada: "Essa demanda não está mais disponível."
   };
   async function falha(r, padrao) {
@@ -116,6 +125,15 @@
     salvar(d) { return this._rpc("registrar", { d, aparelho: aparelho() }, "Falha ao salvar"); },
     async apoiar(id) { return { apoios: await this._rpc("apoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao apoiar") }; },
     async desapoiar(id) { return { apoios: await this._rpc("desapoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao tirar apoio") }; },
+    denunciar(id) { return this._rpc("denunciar", { demanda_id: id, aparelho: aparelho() }, "Falha ao denunciar"); },
+    // O botão "Denunciar" só aparece se o banco já tem a função (docs/supabase-v2.sql).
+    // Teste sem gravar nada: um aparelho inválido é recusado pela função, se ela existir.
+    async temDenuncia() {
+      try {
+        const r = await fetch(this._u("rpc/denunciar"), { method: "POST", headers: this._h(), body: JSON.stringify({ demanda_id: "00000000-0000-0000-0000-000000000000", aparelho: "x" }) });
+        return (await r.text()).includes("aparelho_invalido");
+      } catch { return false; }
+    },
     async limparExemplos() {}
   };
 
@@ -169,6 +187,15 @@
       return r;
     },
     jaApoiei: id => meusApoios.has(id),
+    // Denunciar: o banco esconde a demanda depois de 3 denúncias de aparelhos diferentes
+    async denunciar(id) {
+      if (minhasDenuncias.has(id)) return false;
+      const r = await motor.denunciar(id);
+      minhasDenuncias.add(id); localStorage.setItem(CHAVE_DENUNCIAS, JSON.stringify([...minhasDenuncias]));
+      return r;
+    },
+    jaDenunciei: id => minhasDenuncias.has(id),
+    temDenuncia: () => motor.temDenuncia(),
     limparExemplos: () => motor.limparExemplos()
   };
 })();

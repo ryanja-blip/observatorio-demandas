@@ -1,7 +1,3 @@
-  const META = window.CONFIG.metaApoios || 50;
-  const META_BAIRRO = window.CONFIG.metaBairro || 100;
-  // endereço usado nos links de compartilhar (e no QR Code dos cartazes)
-  const URL_SITE = window.CONFIG.urlPublica || location.href.split("#")[0].split("?")[0].replace(/index.html$/, "");
 /* =========================================================
    Observatório Demanda Jovem: lógica do site
    1. Carrega municípios e bairros (dados/territorios.js)
@@ -324,7 +320,7 @@
 
     ORDEM_MUN.forEach(id => {
       pintarMun(id);
-      MUN[id].rotulo.setContent(`${esc(MUN[id].nome)}<small>${plural(contMun[id] || 0, "demanda", "demandas")}</small>`);
+      MUN[id].rotulo.setContent(`${esc(MUN[id].nome)}${contMun[id] ? `<small>${plural(contMun[id], "demanda", "demandas")}</small>` : ""}`);
     });
     if (estado.mun) Object.values(BAIRRO).filter(b => b.mun === estado.mun).forEach(b => pintarBairro(b.feature.properties.id));
     desenharBolhas();
@@ -688,6 +684,8 @@
       urgencia: (a, b) => b.urgencia - a.urgencia || (b.apoios || 0) - (a.apoios || 0)
     }[estado.ordem];
     const ul = $("#lista-demandas");
+    // sem demanda nenhuma, os botões de ordenar só atrapalham
+    $(".ordem").hidden = total.length < 2;
     if (!lista.length) {
       ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
       return;
@@ -714,7 +712,7 @@
           ${estado.bairro ? "" : `<div class="onde">📍 ${esc(b?.nome || "?")}, ${esc(MUN[d.mun]?.nome || "")}</div>`}
           <div class="meta">
             <div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
-            <div class="meta-linha"><span>${falta ? `${ap} apoios, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}</span>
+            <div class="meta-linha"><span>${falta ? `${ap} apoios, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
               <button class="enviar" data-compartilhar="${esc(d.id)}" title="Enviar no WhatsApp" aria-label="Enviar esta demanda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.6-3.6-7.2-7.2l1.6-.4.8 1.8z" fill="currentColor"/></svg></button>
               <button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button></div>
           </div>
@@ -754,6 +752,18 @@
     if (e.target.closest("[data-chamar]")) {
       const nome = BAIRRO[estado.bairro].nome, ap = noEscopo(estado.demandas).reduce((s, d) => s + (d.apoios || 0), 0);
       return compartilhar(`Bora ajudar ${nome} a bater a meta de ${META_BAIRRO} apoios no Observatório Demanda Jovem? Já são ${ap}. Veja o que falta no bairro e apoie:`, `${URL_SITE}#b=${estado.bairro}`);
+    }
+    const den = e.target.closest("[data-denunciar]");
+    if (den) {
+      if (!confirm("Denunciar esta demanda?\n\nUse para ofensa, dado pessoal, spam ou algo falso. Com 3 denúncias ela sai do ar até alguém revisar.")) return;
+      den.disabled = true;
+      try {
+        const saiu = await window.Banco.denunciar(den.dataset.denunciar);
+        if (saiu) estado.demandas = estado.demandas.filter(x => x.id !== den.dataset.denunciar);
+        contadores(); atualizar();
+        toast(saiu ? "Obrigado. Essa demanda saiu do ar até ser revisada." : "Denúncia recebida. Obrigado por cuidar do mapa.");
+      } catch (err) { toast(err?.amigavel || "Não deu para denunciar agora. Tente de novo."); den.disabled = false; }
+      return;
     }
     const bt = e.target.closest("[data-apoiar]");
     if (bt) {
@@ -809,11 +819,26 @@
     requestAnimationFrame(passo);
   }
   function contadores() {
-    const d = estado.demandas;
+    const d = estado.demandas, nb = new Set(d.map(x => x.bairro)).size;
+    const ap = d.reduce((s, x) => s + (x.apoios || 0), 0), urg = d.filter(x => x.urgencia === 4).length;
     animarNumero($("#n-total"), d.length);
-    animarNumero($("#n-bairros"), new Set(d.map(x => x.bairro)).size);
-    animarNumero($("#n-apoios"), d.reduce((s, x) => s + (x.apoios || 0), 0));
-    animarNumero($("#n-urgentes"), d.filter(x => x.urgencia === 4).length);
+    // Meta de lançamento: 100, depois 250, 500, 1000…
+    const meta = [100, 250, 500, 1000, 2500, 5000].find(m => d.length < m) || 10000;
+    $("#hp-meta").textContent = $("#hp-meta-txt").textContent = meta;
+    $("#hp-barra").style.width = `${Math.max(2, d.length / meta * 100)}%`;
+    $("#hp-trilho").setAttribute("aria-valuemax", meta); $("#hp-trilho").setAttribute("aria-valuenow", d.length);
+    // As 3 mais recentes, para quem chega ver que tem gente participando
+    const ult = [...d].sort((a, b) => new Date(b.criada_em) - new Date(a.criada_em)).slice(0, 3);
+    if (ult.length) $("#hp-ultimas").innerHTML = ult.map(x => {
+      const c = CAT[x.categoria] || CAT.outros;
+      return `<li><button data-hero-demanda="${esc(x.id)}"><span class="hpu-ic" aria-hidden="true">${c.icone}</span><span class="hpu-txt"><b>${esc(x.titulo)}</b><small>${esc(BAIRRO[x.bairro]?.nome || "")} · ${tempo(x.criada_em)}</small></span></button></li>`;
+    }).join("");
+    // frase com singular/plural certo e sem "0 apoios. 0 são urgentes." no começo
+    $("#hero-resumo").innerHTML = !d.length
+      ? "demandas por enquanto. A primeira pode ser a sua."
+      : `${d.length === 1 ? "demanda" : "demandas"} em <b>${nb}</b> ${nb === 1 ? "bairro" : "bairros"} da Grande Vitória` +
+        (ap ? `, com <b>${ap}</b> ${ap === 1 ? "apoio" : "apoios"}.` : ".") +
+        (urg ? ` <b class="rosa">${urg}</b> ${urg === 1 ? "é urgente" : "são urgentes"}.` : "");
   }
 
   function atualizar() {
@@ -922,19 +947,24 @@
     $("#form-demanda").scrollTop = 0;
   }
 
-  function abrirForm() {
+  function abrirForm(cat) {
     $("#form-demanda").reset();
     form.categoria = form.urgencia = null;
     document.querySelectorAll(".cat-op, .urg-op, #f-desde .chip").forEach(x => x.setAttribute("aria-checked", "false"));
+    // veio de um tema da capa: o tema já fica escolhido
+    if (typeof cat === "string" && CAT[cat]) {
+      form.categoria = cat;
+      $(`.cat-op[data-cat="${cat}"]`)?.setAttribute("aria-checked", "true");
+    }
     document.querySelectorAll("#f-afetados .chip").forEach(x => x.setAttribute("aria-pressed", "false"));
     $("#urg-desc").textContent = ""; $("#f-contador").textContent = "0";
     $("#festa").classList.remove("acende");
     fMun.value = estado.mun || "";
     preencherBairros(estado.mun, estado.bairro);
-    irPara(estado.bairro ? 2 : 1);
+    irPara(estado.bairro ? (form.categoria ? 3 : 2) : 1);
     dlg.showModal();
   }
-  document.querySelectorAll("[data-abrir-form]").forEach(b => b.addEventListener("click", abrirForm));
+  document.querySelectorAll("[data-abrir-form]").forEach(b => b.addEventListener("click", () => abrirForm()));
   $("#btn-fechar").onclick = () => dlg.close();
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
   $("#btn-anterior").onclick = () => irPara(Math.max(1, form.passo - 1));
@@ -975,7 +1005,7 @@
   let ultima = null;
   $("#btn-proximo").onclick = async () => {
     if (!passoValido(form.passo)) return;
-    if (form.passo < 3) return irPara(form.passo + 1);
+    if (form.passo < 3) return irPara(form.passo === 1 && form.categoria ? 3 : form.passo + 1);
     moderar();
     if (!checagem.ok) return validar();
     if (!window.Moderacao.podeEnviar()) return toast("Você já enviou várias demandas agora. Espere uns minutos e tente de novo.");
@@ -1027,8 +1057,10 @@
   /* ---------- Início ---------- */
   // o mesmo filtro vale para o que chega do banco: o que escapar não aparece
   const limpa = d => d.exemplo || window.Moderacao.checar({ titulo: d.titulo, descricao: d.descricao, referencia: d.referencia, sugestao: d.sugestao }).ok;
+  const temDenuncia = window.Banco.temDenuncia();
   try { estado.demandas = (await window.Banco.listar()).map(migrar).filter(limpa); }
   catch { toast("Não foi possível carregar as demandas."); }
+  estado.denuncias = await temDenuncia;
   contadores();
   rotulosMun(true);
   // Abertura: um "pulso" da semana (prova social) embaixo da busca
@@ -1046,9 +1078,39 @@
     }
   }
   const irAoMapa = () => $("#mapa").scrollIntoView({ behavior: SEM_ANIM ? "instant" : "smooth" });
-  $("#hero-pulso").addEventListener("click", e => {
+  $(".hero-painel").addEventListener("click", e => {
     const b = e.target.closest("[data-hero-bairro]"); if (b) { irAoMapa(); abrirBairro(b.dataset.heroBairro); }
+    const dm = e.target.closest("[data-hero-demanda]");
+    const d = dm && estado.demandas.find(x => x.id === dm.dataset.heroDemanda);
+    if (d) {
+      irAoMapa(); estado.expandidos.add(d.id); estado.novaId = d.id;
+      abrirBairro(d.bairro);
+      setTimeout(() => { if (estado.novaId === d.id) { estado.novaId = null; } }, 6000);
+    }
   });
+
+  // Temas na capa: atalho para registrar já com o tema escolhido
+  $("#hero-temas").innerHTML = `<span class="ht-rotulo">Comece por um tema:</span>` +
+    categorias.filter(c => c.id !== "outros").slice(0, 6).map(c => `<button type="button" class="ht" data-tema-capa="${c.id}"><span aria-hidden="true">${c.icone}</span>${esc(c.nome.split(" e ")[0])}</button>`).join("");
+  $("#hero-temas").addEventListener("click", e => {
+    const t = e.target.closest("[data-tema-capa]"); if (t) abrirForm(t.dataset.temaCapa);
+  });
+
+  // "Chame a sua galera"
+  $("#btn-chamar-galera").onclick = () => compartilhar("Bora mostrar o que falta nos nossos bairros? No Observatório Demanda Jovem dá para registrar em 30 segundos e apoiar o que a galera já pediu:", URL_SITE);
+
+  // Contorno da Grande Vitória desenhado no fundo da capa
+  {
+    const fs = window.GEO.municipios.features, aneis = [];
+    fs.forEach(f => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).forEach(p => aneis.push(p[0])));
+    const xs = aneis.flat().map(c => c[0]), ys = aneis.flat().map(c => c[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const k = Math.cos((y0 + y1) / 2 * Math.PI / 180), W = (x1 - x0) * k, H = y1 - y0, esc_ = 1000 / Math.max(W, H);
+    const pt = ([x, y]) => `${((x - x0) * k * esc_).toFixed(1)},${((y1 - y) * esc_).toFixed(1)}`;
+    const svg = $("#hero-mapa");
+    svg.setAttribute("viewBox", `0 0 ${(W * esc_).toFixed(0)} ${(H * esc_).toFixed(0)}`);
+    svg.innerHTML = `<path d="${aneis.map(a => "M" + a.filter((_, i) => i % 2 === 0 || i === a.length - 1).map(pt).join("L") + "Z").join("")}"/>`;
+  }
   // A busca da abertura leva para o mapa e já procura lá
   $("#hero-busca").addEventListener("submit", e => {
     e.preventDefault();

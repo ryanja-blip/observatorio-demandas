@@ -35,37 +35,41 @@
     </a>
     <nav class="topo-nav">
       <a href="#mapa">Mapa</a>
-      <a href="#como">Como funciona</a>
+      <a href="#como" class="so-desktop">Como funciona</a>
+      <a class="topo-insta" href="https://www.instagram.com/demandajovem/" target="_blank" rel="noopener" aria-label="Instagram da Demanda Jovem" title="@demandajovem"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg></a>
       <button class="btn btn-ouro" data-abrir-form>+ Registrar<span class="so-desktop"> demanda</span></button>
     </nav>
   </header>
 
   <!-- ===== Abertura ===== -->
   <section class="hero">
+    <svg class="hero-mapa" id="hero-mapa" aria-hidden="true"></svg>
     <div class="hero-texto">
+      <p class="hero-kicker"><span class="ponto-vivo" aria-hidden="true"></span> Observatório aberto da juventude capixaba</p>
       <h1>O que falta no seu bairro?</h1>
-      <p class="hero-sub">Lugar de jovem também é na mesa onde as coisas são decididas. Marque no mapa o que a sua área precisa e apoie o que os vizinhos já pediram.</p>
+      <p class="hero-sub">Marque no mapa o que a sua área precisa, apoie o que os vizinhos já pediram e leve tudo para quem decide.</p>
       <form class="hero-busca" id="hero-busca" role="search">
         <label class="sr" for="hero-q">Procure seu bairro, rua, CEP ou um lugar conhecido</label>
         <input id="hero-q" type="search" placeholder="Bairro, rua ou CEP" autocomplete="off">
         <button class="btn btn-ouro" type="submit">Ver no mapa</button>
       </form>
       <p class="hero-ou">ou <button class="link-claro" type="button" data-abrir-form>registre uma demanda direto</button> · leva 30 segundos</p>
-      <p class="hero-pulso" id="hero-pulso" aria-live="polite" hidden></p>
+      <div class="hero-temas" role="group" aria-label="Começar por um tema" id="hero-temas"></div>
     </div>
-    <!-- Os números viram uma frase: um número em destaque e os outros no texto -->
-    <p class="hero-frase" aria-live="polite">
-      <b class="hero-grande" id="n-total">0</b>
-      <span>demandas em <b id="n-bairros">0</b> bairros da Grande Vitória, com <b id="n-apoios">0</b> apoios. <b class="rosa" id="n-urgentes">0</b> são urgentes.</span>
-    </p>
-    <svg class="hero-rede" viewBox="0 0 220 260" aria-hidden="true">
-      <g stroke="#F4EFE9" stroke-width="2.5" fill="none" opacity=".9">
-        <line x1="150" y1="40" x2="60" y2="140"/><line x1="150" y1="40" x2="170" y2="170"/>
-        <line x1="60" y1="140" x2="170" y2="170"/><line x1="170" y1="170" x2="120" y2="240"/>
-      </g>
-      <circle cx="150" cy="40" r="26" fill="#F4EFE9"/><circle cx="60" cy="140" r="14" fill="#F4EFE9"/>
-      <circle cx="170" cy="170" r="22" fill="#4F7F8A"/><circle cx="120" cy="240" r="12" fill="#B8CDD1"/>
-    </svg>
+
+    <!-- Painel de lançamento: meta coletiva + últimas demandas (prova social) -->
+    <aside class="hero-painel" aria-labelledby="hp-titulo">
+      <div class="hp-topo">
+        <span class="hp-selo">Lançamento</span>
+        <span class="hp-conta"><b class="hero-grande" id="n-total">0</b><span>de <b id="hp-meta">100</b></span></span>
+      </div>
+      <h2 class="hp-titulo" id="hp-titulo">Rumo às <span id="hp-meta-txt">100</span> primeiras demandas</h2>
+      <div class="hp-trilho" id="hp-trilho" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Demandas registradas"><i id="hp-barra"></i></div>
+      <p class="hp-resumo" id="hero-resumo">demandas registradas na Grande Vitória.</p>
+      <h3 class="hp-sub">Chegaram agora</h3>
+      <ul class="hp-ultimas" id="hp-ultimas"><li class="hp-vazia">A primeira pode ser a sua.</li></ul>
+      <p class="hero-pulso" id="hero-pulso" hidden></p>
+    </aside>
   </section>
   <div class="faixa-es" aria-hidden="true"><i></i><i></i><i></i></div>
 
@@ -132,23 +136,85 @@
     </aside>
   </main>
 
-  <!-- ===== Como funciona ===== -->
-  <section id="como" class="como">
-    <h2>Da sua rua para a mesa de decisão</h2>
-    <p class="como-sub">Um caminho em 4 passos, feito em rede.</p>
-    <ol class="passos">
-      <li><span>1</span><h3>Observar</h3><p>Repare no que falta no seu bairro: na escola, na praça, no ônibus.</p></li>
-      <li><span>2</span><h3>Registrar</h3><p>Marque no mapa com tema e urgência. Leva menos de um minuto.</p></li>
-      <li><span>3</span><h3>Apoiar</h3><p>Viu uma demanda que também é sua? Clique em "Eu também!" e dê força a ela.</p></li>
-      <li><span>4</span><h3>Cobrar</h3><p>Os dados são abertos. Leve para a escola, a câmara, a prefeitura.</p></li>
+  <!-- ===== Como funciona (faixa curta) ===== -->
+  <section id="como" class="como-curto" aria-label="Como funciona">
+    <ol>
+      <li><span aria-hidden="true">👀</span><b>Observe</b> o que falta</li>
+      <li><span aria-hidden="true">📍</span><b>Registre</b> em 30 segundos</li>
+      <li><span aria-hidden="true">✋</span><b>Apoie</b> o que é seu também</li>
+      <li><span aria-hidden="true">📣</span><b>Cobre</b> com dados abertos</li>
     </ol>
-    <p class="aviso-apartidario">Sem partido e sem camisa: o observatório não diz em quem votar. Ele mostra o que a juventude capixaba precisa.</p>
+  </section>
+
+  <!-- ===== Participe ===== -->
+  <section class="participe" aria-labelledby="participe-titulo">
+    <div class="participe-cabeca">
+      <p class="secao-kicker">Faça parte</p>
+      <h2 id="participe-titulo">A Demanda Jovem é feita por quem vive o bairro</h2>
+      <p>Três jeitos de entrar agora. Escolha um.</p>
+    </div>
+    <div class="caminhos">
+      <article class="caminho">
+        <span class="caminho-ic" aria-hidden="true">📍</span>
+        <h3>Registre o que falta</h3>
+        <p>Uma demanda bem contada vale mais que mil reclamações soltas. Sem cadastro e sem dado pessoal.</p>
+        <button class="btn btn-ouro" data-abrir-form>Registrar demanda</button>
+      </article>
+      <article class="caminho">
+        <span class="caminho-ic" aria-hidden="true">🏫</span>
+        <h3>Leve para a sua escola</h3>
+        <p>Imprima o cartaz com QR Code e cole no mural, no grêmio, na associação de moradores.</p>
+        <a class="btn btn-contorno" href="cartaz.html" target="_blank" rel="noopener">Imprimir cartaz</a>
+      </article>
+      <article class="caminho">
+        <span class="caminho-ic" aria-hidden="true">🤝</span>
+        <h3>Chame a sua galera</h3>
+        <p>Mande o mapa no grupo da turma. Quanto mais gente apoia, mais peso a demanda tem.</p>
+        <button class="btn btn-contorno" type="button" id="btn-chamar-galera">Enviar no WhatsApp</button>
+      </article>
+    </div>
+
+    <div class="redes">
+      <div class="redes-texto">
+        <h3>Siga a Demanda Jovem</h3>
+        <p>Novidades, conquistas e chamadas para participar. Quer levar o observatório para a sua escola, coletivo ou grêmio? Fale com a gente.</p>
+      </div>
+      <div class="redes-botoes">
+        <a class="btn btn-insta" href="https://www.instagram.com/demandajovem/" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17.3" cy="6.7" r="1.2" fill="currentColor"/></svg>
+          Seguir @demandajovem
+        </a>
+        <a class="btn btn-contorno" href="mailto:demandajovem@gmail.com">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          demandajovem@gmail.com
+        </a>
+      </div>
+    </div>
   </section>
 
   <footer class="rodape">
-    <div>
-      <img class="logo" src="img/logo.jpg" alt="" width="36" height="36">
-      <p><strong>Demanda Jovem</strong>, Grande Vitória, Espírito Santo<br><em>Trabalha e Confia</em></p>
+    <div class="rodape-grade">
+      <div class="rodape-marca">
+        <img class="logo" src="img/logo.jpg" alt="" width="44" height="44">
+        <p><strong>Demanda Jovem</strong><br>Grande Vitória, Espírito Santo<br><em>Trabalha e Confia</em></p>
+      </div>
+      <nav aria-label="Atalhos">
+        <h3>Observatório</h3>
+        <a href="#mapa">Mapa das demandas</a>
+        <a href="#como">Como funciona</a>
+        <a href="cartaz.html" target="_blank" rel="noopener">Cartaz com QR Code</a>
+        <button class="link-rodape" type="button" data-abrir-form>Registrar demanda</button>
+      </nav>
+      <nav aria-label="Contato">
+        <h3>Contato</h3>
+        <a href="https://www.instagram.com/demandajovem/" target="_blank" rel="noopener">Instagram @demandajovem</a>
+        <a href="mailto:demandajovem@gmail.com">demandajovem@gmail.com</a>
+      </nav>
+      <div class="rodape-nota">
+        <h3>Combinados</h3>
+        <p>Sem partido: o observatório não diz em quem votar. Ele mostra o que a juventude capixaba precisa.</p>
+        <p>Não pedimos nome, telefone nem e-mail. Tudo o que é registrado é público.</p>
+      </div>
     </div>
     <p class="fontes" id="fontes"></p>
   </footer>
