@@ -5,6 +5,9 @@
    3. Gaveta com o resumo do lugar, temas e cartões de demanda
    4. Formulário em passos
    ========================================================= */
+// o pedido de instalação pode chegar antes de o site terminar de carregar: guarda para usar no botão
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedidoInstalar = e; document.querySelectorAll("[data-instalar]").forEach(b => b.hidden = false); });
+
 (async function () {
   const { categorias, urgencias } = window.CONFIG;
   const META = window.CONFIG.metaApoios || 50;
@@ -647,7 +650,7 @@
       meta.innerHTML = `<h3>Meta do bairro</h3>
         <div class="mb-trilho" role="progressbar" aria-valuemin="0" aria-valuemax="${META_BAIRRO}" aria-valuenow="${Math.min(apoios, META_BAIRRO)}" aria-label="Apoios do bairro"><i style="width:${Math.min(100, apoios / META_BAIRRO * 100)}%"></i></div>
         <p class="mb-texto">${falta ? `<b>${apoios}</b> de ${META_BAIRRO} apoios. Faltam <b>${falta}</b> para ${esc(nome)} bater a meta.` : `<b>Meta batida!</b> ${esc(nome)} já soma ${apoios} apoios.`}</p>
-        <button class="btn btn-ouro btn-pequeno" data-chamar>📣 Chamar vizinhos no WhatsApp</button>`;
+        <div class="mb-botoes"><button class="btn btn-ouro btn-pequeno" data-chamar>📣 Chamar vizinhos no WhatsApp</button><button class="btn btn-contorno-escuro btn-pequeno" data-stories>📸 Postar nos Stories</button></div>`;
     } else if (!estado.bairro) {
       const desde = Date.now() - 30 * 864e5, pts = {};
       total.filter(d => new Date(d.criada_em) > desde && BAIRRO[d.bairro]).forEach(d => {
@@ -695,23 +698,28 @@
     const ord = {
       recentes: (a, b) => new Date(b.criada_em) - new Date(a.criada_em),
       apoios: (a, b) => (b.apoios || 0) - (a.apoios || 0),
-      urgencia: (a, b) => b.urgencia - a.urgencia || (b.apoios || 0) - (a.apoios || 0)
+      urgencia: (a, b) => b.urgencia - a.urgencia || (b.apoios || 0) - (a.apoios || 0),
+      minhas: (a, b) => new Date(b.criada_em) - new Date(a.criada_em)
     }[estado.ordem] || ((a, b) => new Date(b.situacao_em || b.criada_em) - new Date(a.situacao_em || a.criada_em));
     const ul = $("#lista-demandas");
     // a aba "Resolvidas" só aparece quando existe alguma resolvida neste lugar
     const resolvidas = total.filter(d => d.situacao === "resolvida").length;
     $("#aba-resolvidas").hidden = !resolvidas;
     $("#aba-resolvidas").textContent = `Resolvidas (${resolvidas})`;
-    if (!resolvidas && estado.ordem === "resolvidas") {
+    // a aba "Minhas" só aparece para quem registrou demanda neste aparelho
+    const minhas = total.filter(d => window.Banco.minha(d.id)).length;
+    $("#aba-minhas").hidden = !minhas;
+    $("#aba-minhas").textContent = `Minhas (${minhas})`;
+    if ((!resolvidas && estado.ordem === "resolvidas") || (!minhas && estado.ordem === "minhas")) {
       estado.ordem = "recentes";
       document.querySelectorAll("[data-ordem]").forEach(b => b.setAttribute("aria-selected", b.dataset.ordem === "recentes"));
     }
     // sem demanda nenhuma, os botões de ordenar só atrapalham
-    $(".ordem").hidden = total.length < 2 && !resolvidas;
-    const verRes = estado.ordem === "resolvidas";
-    const cartoes = lista.filter(d => (d.situacao === "resolvida") === verRes);
+    $(".ordem").hidden = total.length < 2 && !resolvidas && !minhas;
+    const verRes = estado.ordem === "resolvidas", verMinhas = estado.ordem === "minhas";
+    const cartoes = verMinhas ? lista.filter(d => window.Banco.minha(d.id)) : lista.filter(d => (d.situacao === "resolvida") === verRes);
     if (!cartoes.length) {
-      ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${verRes ? "Nenhuma demanda resolvida com esse filtro." : lista.length ? "Todas as demandas daqui com esse filtro já foram resolvidas. Veja na aba Resolvidas." : total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
+      ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${verMinhas ? "Nenhuma demanda sua com esse filtro." : verRes ? "Nenhuma demanda resolvida com esse filtro." : lista.length ? "Todas as demandas daqui com esse filtro já foram resolvidas. Veja na aba Resolvidas." : total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
       return;
     }
     ul.innerHTML = cartoes.sort(ord).slice(0, 150).map(d => {
@@ -729,7 +737,7 @@
       return `<li class="card ${d.id === estado.novaId ? "nova" : ""} ${aberto ? "expandido" : ""}" data-bairro="${esc(d.bairro)}">
         <span class="card-ic" style="background:${u.cor}22">${c.icone}</span>
         <div>
-          <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}</div>
+          <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}${window.Banco.minha(d.id) ? '<span class="tag tag-sua">sua demanda</span>' : ""}</div>
           <h4>${esc(d.titulo)}</h4>
           ${sit ? `<p class="card-situacao sit-${d.situacao}"><b>${sit}</b>${d.situacao_em ? ` <small>${tempo(d.situacao_em)}</small>` : ""}${d.situacao_nota ? `<span>${esc(d.situacao_nota)}</span>` : ""}</p>` : ""}
           ${d.urgencia_motivo && window.Banco.minha(d.id) ? `<details class="card-porque"><summary>Sua demanda: como a urgência foi calculada</summary>${explicarUrgencia(d)}</details>` : ""}
@@ -775,6 +783,27 @@
       const d = estado.demandas.find(x => x.id === env.dataset.compartilhar); if (!d) return;
       const ap = d.apoios || 0;
       return compartilhar(`Apoie esta demanda em ${BAIRRO[d.bairro]?.nome}, ${MUN[d.mun]?.nome}: "${d.titulo}". ${ap ? `${plural(ap, "pessoa já apoiou", "pessoas já apoiaram")}.` : "Seja a primeira pessoa a apoiar."}`, `${URL_SITE}#d=${d.id}`);
+    }
+    const st = e.target.closest("[data-stories]");
+    if (st) {
+      const doLugar = noEscopo(estado.demandas).filter(d => !d.exemplo);
+      const abertas = doLugar.filter(d => d.situacao !== "resolvida")
+        .sort((a, b) => (b.apoios || 0) - (a.apoios || 0) || new Date(b.criada_em) - new Date(a.criada_em));
+      const ap = doLugar.reduce((s, d) => s + (d.apoios || 0), 0);
+      const lugar = estado.bairro ? BAIRRO[estado.bairro].nome : estado.mun ? MUN[estado.mun].nome : "Grande Vitória";
+      const numeros = [estado.bairro && MUN[estado.mun].nome, plural(doLugar.length, "demanda", "demandas"), ap && plural(ap, "apoio", "apoios")].filter(Boolean).join(" · ");
+      const texto = st.innerHTML; st.disabled = true; st.textContent = "Gerando imagem…";
+      try {
+        const r = await window.Stories.compartilhar({
+          kicker: "O que falta em", lugar, numeros,
+          demandas: abertas.map(d => ({ icone: (CAT[d.categoria] || CAT.outros).icone, titulo: d.titulo, apoios: d.apoios || 0 })),
+          link: `${URL_SITE}${estado.bairro ? `#b=${estado.bairro}` : estado.mun ? `#m=${estado.mun}` : ""}`,
+          arquivo: `demanda-jovem-${semAcento(lugar).replace(/[^a-z0-9]+/g, "-")}.png`
+        });
+        if (r === "baixado") toast("Imagem baixada! Poste nos Stories e marque @demandajovem.");
+      } catch { toast("Não deu para gerar a imagem agora. Tente de novo."); }
+      st.disabled = false; st.innerHTML = texto;
+      return;
     }
     if (e.target.closest("[data-chamar]")) {
       const nome = BAIRRO[estado.bairro].nome, ap = noEscopo(estado.demandas).reduce((s, d) => s + (d.apoios || 0), 0);
@@ -1130,6 +1159,7 @@
       });
       window.Moderacao.registrarEnvio();
       estado.demandas.push(ultima);
+      desenharMinhas();
       estado.novaId = ultima.id; estado.novaBairro = ultima.bairro;
       setTimeout(() => { estado.novaId = estado.novaBairro = null; }, 8000);
       contadores(); atualizar();
@@ -1190,6 +1220,36 @@
     }
   }
   const irAoMapa = () => $("#mapa").scrollIntoView({ behavior: SEM_ANIM ? "instant" : "smooth" });
+
+  // "Minhas demandas": quem registrou neste aparelho vê como estão e é avisado quando a situação muda.
+  // Nada sai do aparelho: os ids e a última situação vista ficam só no localStorage.
+  function desenharMinhas() {
+    const minhas = estado.demandas.filter(d => window.Banco.minha(d.id));
+    const el = $("#hero-minhas");
+    el.hidden = !minhas.length;
+    if (!minhas.length) return;
+    const CHAVE_VISTAS = "dj_minhas_vistas_v1";
+    const vistas = JSON.parse(localStorage.getItem(CHAVE_VISTAS) || "{}");
+    const novidade = minhas.find(d => d.situacao && d.situacao !== "aberta" && vistas[d.id] !== d.situacao);
+    const ap = minhas.reduce((s, d) => s + (d.apoios || 0), 0);
+    el.classList.toggle("tem-novidade", !!novidade);
+    el.innerHTML = novidade
+      ? `<span aria-hidden="true">🔔</span><span><b>Novidade na sua demanda:</b> "${esc(novidade.titulo)}" agora está <b>${esc(SITUACAO[novidade.situacao].replace(/^\S+\s/, "").toLowerCase())}</b>.</span><span class="hm-seta" aria-hidden="true">→</span>`
+      : `<span aria-hidden="true">📬</span><span>Você registrou <b>${plural(minhas.length, "demanda", "demandas")}</b>${ap ? `, com <b>${plural(ap, "apoio", "apoios")}</b>` : ""}. ${minhas.length === 1 ? "Veja como ela está" : "Veja como estão"}.</span><span class="hm-seta" aria-hidden="true">→</span>`;
+  }
+  desenharMinhas();
+  $("#hero-minhas").addEventListener("click", () => {
+    // marca as situações como vistas e abre a aba "Minhas" na Grande Vitória
+    const vistas = JSON.parse(localStorage.getItem("dj_minhas_vistas_v1") || "{}");
+    estado.demandas.filter(d => window.Banco.minha(d.id)).forEach(d => { vistas[d.id] = d.situacao || "aberta"; });
+    localStorage.setItem("dj_minhas_vistas_v1", JSON.stringify(vistas));
+    estado.ordem = "minhas";
+    document.querySelectorAll("[data-ordem]").forEach(b => b.setAttribute("aria-selected", b.dataset.ordem === "minhas"));
+    if (estado.mun || estado.bairro) abrirRegiao(); else atualizar();
+    if (!celular()) irAoMapa();
+    verDemandas();
+    desenharMinhas();
+  });
   $(".hero-painel").addEventListener("click", e => {
     const b = e.target.closest("[data-hero-bairro]"); if (b) { irAoMapa(); abrirBairro(b.dataset.heroBairro); }
     const dm = e.target.closest("[data-hero-demanda]");
@@ -1259,6 +1319,22 @@
   else if (h.startsWith("#b=") && BAIRRO[h.slice(3)]) abrirBairro(h.slice(3));
   else if (h.startsWith("#m=") && MUN[h.slice(3)]) abrirMun(h.slice(3));
   else atualizar();
+
+  // App no celular: guarda o site para abrir rápido e com internet fraca (sw.js)
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
+  // Botão "Instalar no celular": Android/Chrome mostra o pedido do próprio sistema; iPhone recebe o passo a passo
+  {
+    const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    if (!instalado && iphone) document.querySelectorAll("[data-instalar]").forEach(b => b.hidden = false);
+    addEventListener("appinstalled", () => document.querySelectorAll("[data-instalar]").forEach(b => b.hidden = true));
+    document.addEventListener("click", async e => {
+      if (!e.target.closest("[data-instalar]")) return;
+      const pedido = window.pedidoInstalar;
+      if (pedido) { pedido.prompt(); await pedido.userChoice; window.pedidoInstalar = null; return; }
+      alert("Para instalar no iPhone:\n\n1. Toque no botão Compartilhar do Safari (o quadrado com a seta para cima).\n2. Escolha \"Adicionar à Tela de Início\".\n3. Toque em Adicionar.\n\nPronto: o Demanda Jovem vira um ícone no seu celular.");
+    });
+  }
 
   // Contador de visitas sem cookies (GoatCounter), só se houver código em config.js
   const contagem = (window.CONFIG.contagem || "").trim();

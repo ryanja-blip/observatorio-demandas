@@ -730,3 +730,14 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
 .card-situacao.sit-resolvida { background: #DDF3E2; color: #0B5A24; }
 .card-situacao.sit-andamento { background: #FFF1CF; color: #6B4A00; }
 .card .card-situacao.sit-resolvida ~ .card-texto { opacity: .85; }
+
+/* ---------- Minhas demandas (aviso na capa) ---------- */
+.hero-minhas { display: flex; align-items: center; gap: .6rem; margin: 1rem 0 0; padding: .65rem .9rem; width: 100%; max-width: 34rem;
+  border: 1.5px solid rgba(244, 239, 233, .3); border-radius: 14px; background: rgba(244, 239, 233, .08); color: inherit;
+  font: inherit; font-size: .9rem; text-align: left; line-height: 1.35; cursor: pointer; transition: background .2s; }
+.hero-minhas:hover { background: rgba(244, 239, 233, .16); }
+.hero-minhas b { color: var(--ouro-claro); }
+.hero-minhas .hm-seta { margin-left: auto; font-weight: 700; }
+.hero-minhas.tem-novidade { border-color: var(--ouro); background: rgba(198, 161, 91, .18); }
+.tag-sua { background: var(--petroleo); color: var(--creme); }
+.mb-botoes { display: flex; flex-wrap: wrap; gap: .5rem; }

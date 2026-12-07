@@ -1,0 +1,16 @@
+{
+  "name": "Observatório Demanda Jovem",
+  "short_name": "Demanda Jovem",
+  "description": "Mapa aberto das demandas dos bairros da Grande Vitória (ES). Registre o que falta e apoie o que os vizinhos já pediram.",
+  "lang": "pt-BR",
+  "start_url": "./?app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#123C44",
+  "theme_color": "#123C44",
+  "icons": [
+    { "src": "img/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icone-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
