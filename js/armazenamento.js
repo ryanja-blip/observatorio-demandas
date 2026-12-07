@@ -21,6 +21,8 @@
   const meusApoios = new Set(JSON.parse(localStorage.getItem(CHAVE_APOIOS) || "[]"));
   const CHAVE_DENUNCIAS = "dj_denuncias_v1";
   const minhasDenuncias = new Set(JSON.parse(localStorage.getItem(CHAVE_DENUNCIAS) || "[]"));
+  const CHAVE_MINHAS = "dj_minhas_v1";
+  const minhas = new Set(JSON.parse(localStorage.getItem(CHAVE_MINHAS) || "[]"));
   function lembrarApoio(id, sim = true) {
     sim ? meusApoios.add(id) : meusApoios.delete(id);
     localStorage.setItem(CHAVE_APOIOS, JSON.stringify([...meusApoios]));
@@ -40,7 +42,9 @@
       const dados = await this.listar();
       // modo local (só para testes): urgência pelo tema. No banco online a regra completa está em docs/supabase-v3.sql
       const tema = { saneamento: 3, saude: 3, seguranca: 3, moradia: 3, infra: 2, mobilidade: 2, ambiente: 2, educacao: 2, assistencia: 2 };
-      const nova = { urgencia: tema[d.categoria] || 1, urgencia_motivo: "Calculada pelo tema (modo de teste).", ...d, id: novoId(), apoios: 0, criada_em: new Date().toISOString(), exemplo: false };
+      const nova = { urgencia: tema[d.categoria] || 1, urgencia_motivo: `Tema: +${tema[d.categoria] ? tema[d.categoria] * 2 : 2}
+Modo de teste: só o tema conta
+Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoId(), apoios: 0, criada_em: new Date().toISOString(), exemplo: false };
       dados.push(nova);
       localStorage.setItem(CHAVE, JSON.stringify(dados));
       return nova;
@@ -186,7 +190,13 @@
   const motor = window.CONFIG.armazenamento === "supabase" ? Supabase : Local;
   window.Banco = {
     listar: () => motor.listar(),
-    salvar: d => motor.salvar(d),
+    // Guarda os ids das demandas registradas neste aparelho: só quem escreveu vê como a urgência foi calculada
+    async salvar(d) {
+      const nova = await motor.salvar(d);
+      if (nova?.id) { minhas.add(nova.id); localStorage.setItem(CHAVE_MINHAS, JSON.stringify([...minhas])); }
+      return nova;
+    },
+    minha: id => minhas.has(id),
     async apoiar(id) {
       if (meusApoios.has(id)) return null;
       const r = await motor.apoiar(id);

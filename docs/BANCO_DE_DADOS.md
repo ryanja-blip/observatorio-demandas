@@ -49,21 +49,34 @@ update public.demandas set oculta = true where id = 'COLE-O-ID-AQUI';
 
 Também dá para fazer pelo **Table Editor**: abra `demandas`, ache a linha e marque `oculta` como `true`.
 
-## Urgência automática (atualização 3)
+## Urgência automática por pontos (atualizações 3 e 4)
 
-Quem registra não escolhe mais a urgência. O banco calcula, igual para todos, com o arquivo [`supabase-v3.sql`](supabase-v3.sql):
+Quem registra não escolhe a urgência. O banco soma pontos, igual para todos ([`supabase-v4.sql`](supabase-v4.sql)):
 
-1. **Tema:** Saneamento, Saúde, Segurança e Moradia começam em *Alta*; Iluminação, Transporte, Meio ambiente, Educação e Assistência em *Média*; o resto em *Baixa*.
-2. **Palavras no texto:** "alagamento", "fio solto", "sem água", "tiroteio"… sobem para *Urgente*; "buraco", "escuro", "esgoto", "sem médico"… sobem para *Alta*.
-3. **Apoios:** 10 apoios sobem 1 nível; 30 apoios sobem 2.
+| Sinal | Pontos |
+|---|---|
+| Tema: Saneamento, Saúde, Segurança, Moradia | +6 |
+| Tema: Iluminação, Transporte, Meio ambiente, Educação, Assistência | +4 |
+| Outros temas | +2 |
+| Texto descreve risco à vida ("alagamento", "fio solto", "desabando"…) | +8 (e no mínimo Alta) |
+| Texto descreve risco à saúde ("esgoto", "sem água", "dengue"…) | +5 |
+| Insegurança ou falta de luz ("escuro", "assalto"…) | +3 |
+| Problema de estrutura ou serviço ("buraco", "lotado", "quebrado"…) | +2 |
+| Atinge crianças, idosos, gestantes ou pessoas com deficiência | +2 |
+| Atinge o bairro todo ou muita gente | +2 |
+| Acontece com frequência ("todo dia", "toda vez") | +1 |
+| Texto descreve como grave ("muito", "péssimo", "completamente") | +1 |
+| Há mais de 1 ano / mais de 6 meses | +2 / +1 |
+| "Já foi resolvido", "sem pressa", "seria bom" | −3 |
+| Apoios: 5 / 15 / 30 | +1 / +2 / +3 |
 
-Cada demanda mostra o motivo ("Por que Alta?"). Para ajustar as regras, no **SQL Editor**:
+Cada grupo conta uma vez só. **0–3 Baixa · 4–7 Média · 8–10 Alta · 11+ Urgente.** Só quem escreveu a demanda vê a conta, no próprio aparelho.
+
+Para ajustar, no **SQL Editor**:
 
 ```sql
--- mudar o peso de um tema
-update privado.urgencia_tema set nivel = 3 where categoria = 'educacao';
--- incluir uma palavra (2 Média, 3 Alta, 4 Urgente)
-insert into privado.urgencia_palavras values ('vazamento', 3);
--- recalcular tudo depois de mudar
-update public.demandas set apoios = apoios;
+update privado.urgencia_tema set pontos = 6 where categoria = 'educacao';   -- peso de um tema
+insert into privado.urgencia_sinais values ('vazamento', 'saude');           -- nova palavra
+update privado.urgencia_grupos set pontos = 5 where grupo = 'saude';          -- peso de um grupo
+update public.demandas set apoios = apoios;                                   -- recalcular tudo
 ```

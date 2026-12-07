@@ -14,6 +14,10 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const semAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  // Como a urgência foi calculada (uma linha por motivo; a última é o total). Só quem escreveu a demanda vê.
+  // (o formato antigo usava ". " entre os motivos; o novo usa uma linha para cada)
+  const linhasUrgencia = d => (d.urgencia_motivo || "").split(/\n|\. (?=[A-Z0-9])/).map(s => s.trim().replace(/\.$/, "")).filter(Boolean);
+  const explicarUrgencia = d => `<ul class="urg-lista">${linhasUrgencia(d).map((l, i, a) => `<li${i === a.length - 1 ? ' class="urg-total"' : ""}>${esc(l)}</li>`).join("")}</ul>`;
   const tempo = iso => {
     const d = (Date.now() - new Date(iso)) / 864e5;
     if (d < 1) return "hoje";
@@ -706,7 +710,7 @@
         <div>
           <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}</div>
           <h4>${esc(d.titulo)}</h4>
-          ${d.urgencia_motivo ? `<p class="card-porque"><span aria-hidden="true">⚖️</span> <b>Por que ${u.nome}?</b> ${esc(d.urgencia_motivo)}</p>` : ""}
+          ${d.urgencia_motivo && window.Banco.minha(d.id) ? `<details class="card-porque"><summary>Sua demanda: como a urgência foi calculada</summary>${explicarUrgencia(d)}</details>` : ""}
           ${d.descricao ? `<p class="card-texto">${esc(d.descricao)}</p>` : ""}
           ${extras.length ? `<dl class="card-extras">${extras.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${longo ? `<button class="ler" data-ler aria-expanded="${aberto}">${aberto ? "Mostrar menos" : "Ler tudo"}</button>` : ""}
@@ -1029,7 +1033,7 @@
       $("#festa-bairro").textContent = BAIRRO[ultima.bairro]?.nome || "seu bairro";
       const fu = $("#festa-urg"), uu = URG[ultima.urgencia];
       fu.hidden = !(uu && ultima.urgencia_motivo);
-      if (!fu.hidden) fu.innerHTML = `Urgência calculada: <b>${uu.nome}</b>. ${esc(ultima.urgencia_motivo)}`;
+      if (!fu.hidden) fu.innerHTML = `<details><summary>Urgência calculada: <b>${uu.nome}</b>. Ver como</summary>${explicarUrgencia(ultima)}<p class="urg-nota">Só você vê esta explicação.</p></details>`;
       irPara(5);
       festejar();
     } catch (e) {

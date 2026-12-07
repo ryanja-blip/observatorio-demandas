@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/estilo.css?v=20261206">
+  <link rel="stylesheet" href="css/estilo.css?v=20261207">
 </head>
 <body>
   <a class="pular" href="#mapa">Pular para o mapa</a>
@@ -82,7 +82,7 @@
     <div class="navega">
       <div class="busca" role="combobox" aria-expanded="false" aria-owns="sugestoes" aria-haspopup="listbox">
         <span class="lupa" aria-hidden="true">⌕</span>
-        <input id="busca" type="search" aria-label="Procurar bairro, rua, CEP ou lugar conhecido" placeholder="Bairro, rua, CEP ou lugar conhecido" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
+        <input id="busca" type="search" aria-label="Procurar bairro, rua, CEP ou lugar conhecido" placeholder="Bairro, rua, CEP ou lugar" autocomplete="off" aria-autocomplete="list" aria-controls="sugestoes">
         <button class="perto" id="btn-perto" title="Encontrar o bairro onde estou" aria-label="Encontrar o bairro onde estou">◎</button>
       </div>
       <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
@@ -140,10 +140,10 @@
   <!-- ===== Como funciona (faixa curta) ===== -->
   <section id="como" class="como-curto" aria-label="Como funciona">
     <ol>
-      <li><span aria-hidden="true">👀</span><b>Observe</b> o que falta</li>
-      <li><span aria-hidden="true">📍</span><b>Registre</b> em 30 segundos</li>
-      <li><span aria-hidden="true">✋</span><b>Apoie</b> o que é seu também</li>
-      <li><span aria-hidden="true">📣</span><b>Cobre</b> com dados abertos</li>
+      <li><span aria-hidden="true">👀</span><p><b>Observe</b> o que falta</p></li>
+      <li><span aria-hidden="true">📍</span><p><b>Registre</b> em 30 segundos</p></li>
+      <li><span aria-hidden="true">✋</span><p><b>Apoie</b> o que é seu também</p></li>
+      <li><span aria-hidden="true">📣</span><p><b>Cobre</b> com dados abertos</p></li>
     </ol>
   </section>
 
@@ -255,7 +255,7 @@
           <textarea name="descricao" id="f-descricao" maxlength="2000" rows="4" placeholder="O que acontece? Em que horário ou situação? Como isso atrapalha a vida de quem mora ou passa por lá?"></textarea>
           <span class="contador"><b id="f-contador">0</b>/2000</span>
         </label>
-        <p class="urg-auto">⚖️ Você não precisa escolher a urgência: o site calcula sozinho, do mesmo jeito para todos, pelo tema, pelo que você escreveu e pelos apoios da vizinhança.</p>
+        <p class="urg-auto">⚖️ A urgência é calculada sozinha, do mesmo jeito para todos. Depois de publicar, você vê como ela foi definida.</p>
         <div class="privacidade" id="aviso-privacidade" aria-live="polite">🔒 Tudo aqui fica <b>público</b>. Não escreva nomes, telefones, e-mails, documentos ou endereços de pessoas.</div>
       </fieldset>
 
@@ -331,10 +331,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261206"></script>
-  <script src="js/moderacao.js?v=20261206"></script>
-  <script src="js/armazenamento.js?v=20261206"></script>
-  <script src="js/lugares.js?v=20261206"></script>
-  <script src="js/app.js?v=20261206"></script>
+  <script src="js/config.js?v=20261207"></script>
+  <script src="js/moderacao.js?v=20261207"></script>
+  <script src="js/armazenamento.js?v=20261207"></script>
+  <script src="js/lugares.js?v=20261207"></script>
+  <script src="js/app.js?v=20261207"></script>
 </body>
 </html>
