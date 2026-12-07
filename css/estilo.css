@@ -665,3 +665,21 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
 /* tela "Pronto!": botões centralizados; no celular ocupam a largura toda */
 .passo-final .hero-acoes { justify-content: center; margin-top: 1rem; }
 @media (max-width: 480px) { .passo-final .hero-acoes .btn { flex: 1 1 100%; } }
+
+/* ===== Celular: nada cortado e demandas fáceis de achar (dez/2026) ===== */
+/* itens de grade não podem esticar além da tela por causa de um título comprido */
+.hero > *, .hero-painel, .hp-ultimas li { min-width: 0; }
+@media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+.hp-ver-todas { margin-top: .7rem; width: 100%; min-height: 40px; border: 1.5px solid var(--petroleo); border-radius: 999px; background: transparent; color: var(--petroleo); font: 700 .9rem var(--fonte); cursor: pointer; }
+.hp-ver-todas:hover, .hp-ver-todas:focus-visible { background: var(--petroleo); color: var(--creme); }
+.g-ver-lista { display: none; }
+@media (max-width: 900px) {
+  .g-topo { position: relative; }
+  .gaveta:not(.aberta) .g-topo { cursor: pointer; }
+  .g-onde { padding-right: 10.5rem; min-height: 36px; display: flex; align-items: center; }
+  .g-ver-lista:not([hidden]) { display: inline-flex; align-items: center; position: absolute; right: 1rem; top: 1.25rem; z-index: 3; min-height: 36px; padding: 0 .9rem; border: 0; border-radius: 999px; background: var(--ouro); color: var(--mata); font: 700 .85rem var(--fonte); cursor: pointer; box-shadow: var(--sombra-leve); }
+}
+@media (max-width: 900px) {
+  /* alça da gaveta visível tanto no topo escuro quanto na lista clara */
+  .gaveta-alca i { background: #9fb3b8; box-shadow: 0 0 0 3px rgba(255, 255, 255, .55); }
+}

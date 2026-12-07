@@ -377,7 +377,11 @@
     $("#gaveta").classList.add("aberta");
     $(".gaveta-rolagem").scrollTo({ top: 0, behavior: "smooth" });
   }
-  mapa.on("click", () => { if (estado.bairro) abrirMun(estado.mun); });
+  mapa.on("click", () => {
+    // celular: tocar no mapa fecha a gaveta, para ver o mapa inteiro
+    if (matchMedia("(max-width: 900px)").matches && $("#gaveta").classList.contains("aberta")) return $("#gaveta").classList.remove("aberta");
+    if (estado.bairro) abrirMun(estado.mun);
+  });
 
   // Trilha "Grande Vitória › Cidade › Bairro"
   function desenharTrilha() {
@@ -613,6 +617,9 @@
     else if (estado.mun) { onde = `Cidade com ${nBairros(estado.mun)} bairros`; titulo = MUN[estado.mun].nome; }
     $("#g-onde").textContent = onde;
     $("#g-titulo").textContent = titulo;
+    // celular: atalho para a lista, que fica embaixo dos números
+    $("#g-ver-lista").hidden = !total.length;
+    $("#g-ver-lista").textContent = `Ver ${total.length === 1 ? "a demanda" : `as ${total.length} demandas`} ↓`;
 
     // Resumo: um número grande, uma frase e a barra de urgência (clicável)
     if (!total.length) {
@@ -814,6 +821,27 @@
 
   // Celular: puxar a gaveta
   $("#gaveta-alca").onclick = () => $("#gaveta").classList.toggle("aberta");
+  // no celular, tocar no topo da gaveta fechada também abre
+  $(".g-topo").addEventListener("click", e => {
+    const g = $("#gaveta");
+    if (!g.classList.contains("aberta") && !e.target.closest("button, a")) g.classList.add("aberta");
+  });
+
+  // Rola a gaveta até um elemento (a lista de demandas ou um card)
+  function rolarGaveta(el) {
+    const rolo = $(".gaveta-rolagem");
+    if (el && rolo) rolo.scrollTo({ top: rolo.scrollTop + el.getBoundingClientRect().top - rolo.getBoundingClientRect().top - 12, behavior: "instant" });
+  }
+  // "Ver as demandas": abre a gaveta já na lista
+  function verDemandas() {
+    $("#gaveta").classList.add("aberta");
+    setTimeout(() => rolarGaveta($(".g-lista")), 350);
+  }
+  document.addEventListener("click", e => {
+    if (!e.target.closest("[data-ver-demandas]")) return;
+    if (e.target.closest(".hero-painel")) { irAoMapa(); if (estado.mun || estado.bairro) abrirRegiao(); }
+    verDemandas();
+  });
 
   /* ---------- Números do topo ---------- */
   function animarNumero(el, alvo) {
@@ -1093,6 +1121,8 @@
     if (d) {
       irAoMapa(); estado.expandidos.add(d.id); estado.novaId = d.id;
       abrirBairro(d.bairro);
+      // vai direto ao card da demanda (no celular ela ficava escondida lá embaixo)
+      setTimeout(() => rolarGaveta(document.querySelector(".card.nova")), 700);
       setTimeout(() => { if (estado.novaId === d.id) { estado.novaId = null; } }, 6000);
     }
   });
