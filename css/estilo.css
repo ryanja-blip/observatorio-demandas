@@ -683,3 +683,24 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
   /* alça da gaveta visível tanto no topo escuro quanto na lista clara */
   .gaveta-alca i { background: #9fb3b8; box-shadow: 0 0 0 3px rgba(255, 255, 255, .55); }
 }
+
+/* ===== Celular: painel de demandas embaixo do mapa, na própria página (dez/2026) =====
+   Antes era uma gaveta que subia por cima do mapa: ficava cortada e era difícil de puxar.
+   Agora o mapa ocupa a tela e a lista vem logo abaixo, rolando a página normalmente. */
+.ver-lista-mapa { display: none; }
+@media (max-width: 900px) {
+  :root { --mapa-h: max(70vh, 420px); }
+  .area-mapa { height: auto; min-height: 0; overflow: visible; }
+  #mapa-leaflet { position: relative; inset: auto; height: var(--mapa-h); }
+  .leaflet-bottom { bottom: 0; }
+  .rodape-mapa { top: calc(var(--mapa-h) - 7.6rem); bottom: auto; }
+  .ver-lista-mapa:not([hidden]) { display: inline-flex; align-items: center; pointer-events: auto; min-height: 40px; padding: 0 1.1rem; border: 0; border-radius: 999px; background: var(--petroleo); color: var(--creme); font: 700 .9rem var(--fonte); box-shadow: var(--sombra); cursor: pointer; max-width: 100%; }
+  .gaveta, .gaveta.aberta { position: static; transform: none; width: auto; height: auto; border-radius: 0; box-shadow: none; overflow: visible; transition: none; }
+  .gaveta-rolagem { overflow: visible; }
+  .gaveta-alca, .g-ver-lista:not([hidden]) { display: none; }
+  .g-topo { padding-top: 1.4rem; cursor: auto; }
+  .g-onde { padding-right: 0; min-height: 0; }
+  /* "Registrar demanda" acompanha a lista, preso no pé da tela */
+  .g-acao { position: sticky; bottom: 0; z-index: 5; }
+  .g-lista, .card { scroll-margin-top: calc(var(--topo) + 12px); }
+}

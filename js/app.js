@@ -378,8 +378,6 @@
     $(".gaveta-rolagem").scrollTo({ top: 0, behavior: "smooth" });
   }
   mapa.on("click", () => {
-    // celular: tocar no mapa fecha a gaveta, para ver o mapa inteiro
-    if (matchMedia("(max-width: 900px)").matches && $("#gaveta").classList.contains("aberta")) return $("#gaveta").classList.remove("aberta");
     if (estado.bairro) abrirMun(estado.mun);
   });
 
@@ -620,6 +618,9 @@
     // celular: atalho para a lista, que fica embaixo dos números
     $("#g-ver-lista").hidden = !total.length;
     $("#g-ver-lista").textContent = `Ver ${total.length === 1 ? "a demanda" : `as ${total.length} demandas`} ↓`;
+    // celular: botão no pé do mapa que desce até a lista
+    $("#ver-lista-mapa").hidden = !total.length;
+    $("#ver-lista-mapa").textContent = `Ver ${total.length === 1 ? "a demanda" : `as ${total.length} demandas`}${estado.bairro || estado.mun ? ` de ${titulo}` : ""} ↓`;
 
     // Resumo: um número grande, uma frase e a barra de urgência (clicável)
     if (!total.length) {
@@ -828,7 +829,13 @@
   });
 
   // Rola a gaveta até um elemento (a lista de demandas ou um card)
+  // No celular o painel fica embaixo do mapa, na própria página: rola a página até ele
+  const celular = () => matchMedia("(max-width: 900px)").matches;
   function rolarGaveta(el) {
+    if (el && celular()) {
+      const y = el.getBoundingClientRect().top + scrollY - ($(".topo")?.offsetHeight || 64) - 12;
+      return window.scrollTo({ top: y, behavior: SEM_ANIM ? "instant" : "smooth" });
+    }
     const rolo = $(".gaveta-rolagem");
     if (el && rolo) rolo.scrollTo({ top: rolo.scrollTop + el.getBoundingClientRect().top - rolo.getBoundingClientRect().top - 12, behavior: "instant" });
   }
@@ -839,7 +846,9 @@
   }
   document.addEventListener("click", e => {
     if (!e.target.closest("[data-ver-demandas]")) return;
-    if (e.target.closest(".hero-painel")) { irAoMapa(); if (estado.mun || estado.bairro) abrirRegiao(); }
+    const daCapa = e.target.closest(".hero-painel");
+    if (daCapa && (estado.mun || estado.bairro)) abrirRegiao();
+    if (daCapa && !celular()) irAoMapa();
     verDemandas();
   });
 
@@ -1119,7 +1128,8 @@
     const dm = e.target.closest("[data-hero-demanda]");
     const d = dm && estado.demandas.find(x => x.id === dm.dataset.heroDemanda);
     if (d) {
-      irAoMapa(); estado.expandidos.add(d.id); estado.novaId = d.id;
+      if (!celular()) irAoMapa();
+      estado.expandidos.add(d.id); estado.novaId = d.id;
       abrirBairro(d.bairro);
       // vai direto ao card da demanda (no celular ela ficava escondida lá embaixo)
       setTimeout(() => rolarGaveta(document.querySelector(".card.nova")), 700);
@@ -1174,8 +1184,7 @@
     estado.ordem = "recentes";
     abrirBairro(dLink.bairro);
     setTimeout(() => {
-      const card = document.querySelector(".card.nova"), rolo = document.querySelector(".gaveta-rolagem");
-      if (card && rolo) rolo.scrollTo({ top: rolo.scrollTop + card.getBoundingClientRect().top - rolo.getBoundingClientRect().top - 16, behavior: "instant" });
+      rolarGaveta(document.querySelector(".card.nova"));
     }, 700);
     setTimeout(() => { estado.novaId = null; }, 8000);
   }
