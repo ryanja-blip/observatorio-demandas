@@ -986,8 +986,9 @@
           ${ja ? `<em>✓ Você já apoia</em>` : `<button type="button" class="btn-mini" data-apoiar-parecida="${esc(d.id)}">✋ Apoiar esta</button>`}</li>`;
       }).join("")}</ul><p class="sugestao-nota">Se for outro problema, é só continuar.</p>`;
 
-    const t = window.Sugestoes.tema(`${titulo} ${descricao}`);
-    const trocar = t && t.categoria !== form.categoria && (form.categoria === "outros" || !form.categoria || t.forca >= 2);
+    // sugere trocar quando o texto tem mais pistas de outro tema do que do tema escolhido
+    const t = window.Sugestoes.tema(`${titulo} ${descricao}`, form.categoria);
+    const trocar = t && t.categoria !== form.categoria && t.forca > t.doAtual;
     boxTema.hidden = !trocar;
     if (trocar) boxTema.innerHTML = `<p>💡 Parece ser de <b>${CAT[t.categoria].icone} ${esc(CAT[t.categoria].nome)}</b>${form.categoria ? `, não de ${esc(CAT[form.categoria].nome)}` : ""}.</p>
       <button type="button" class="btn-mini" data-trocar-tema="${t.categoria}">Trocar tema</button>`;

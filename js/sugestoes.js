@@ -59,14 +59,16 @@
     assistencia: ["cras", "creas", "assistencia", "bolsa familia", "fome", "cesta basica", "morador de rua", "situacao de rua", "abrigo"]
   };
 
-  function tema(txt) {
+  // devolve o tema com mais pistas no texto e quantas pistas o tema "atual" teve
+  function tema(txt, atual) {
     const t = " " + norm(txt).replace(/[^a-z0-9-]+/g, " ") + " ";
-    let melhor = null, max = 0;
+    let melhor = null, max = 0, doAtual = 0;
     for (const [cat, pistas] of Object.entries(PISTAS)) {
       const n = pistas.filter(p => t.includes(" " + p)).length;
+      if (cat === atual) doAtual = n;
       if (n > max) { max = n; melhor = cat; }
     }
-    return max ? { categoria: melhor, forca: max } : null;
+    return max ? { categoria: melhor, forca: max, doAtual } : null;
   }
 
   window.Sugestoes = { parecidas, tema };
