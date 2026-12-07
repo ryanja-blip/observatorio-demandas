@@ -109,7 +109,10 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
     return e;
   }
   const CAMPOS = "id,mun,bairro,categoria,urgencia,titulo,descricao,desde,afetados,referencia,sugestao,perfil,apoios,criada_em,exemplo";
-  // urgencia_motivo só existe depois do docs/supabase-v3.sql; sem ele, o site segue funcionando
+  // colunas que só existem depois das atualizações do banco (v3: motivo da urgência; v5: situação).
+  // Se o banco ainda não tem, o site tenta de novo com menos colunas e segue funcionando.
+  const EXTRAS = [",urgencia_motivo,situacao,situacao_nota,situacao_em", ",urgencia_motivo", ""];
+  let nivelExtras = 0;
   let comMotivo = true;
   const Supabase = {
     _h() {
@@ -126,9 +129,10 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
       return r.json();
     },
     async listar() {
-      const pedir = () => fetch(this._u(`demandas?select=${CAMPOS}${comMotivo ? ",urgencia_motivo" : ""}&order=criada_em.desc&limit=5000`), { headers: this._h() });
+      const pedir = () => fetch(this._u(`demandas?select=${CAMPOS}${EXTRAS[nivelExtras]}&order=criada_em.desc&limit=5000`), { headers: this._h() });
       let r = await pedir();
-      if (!r.ok && comMotivo) { comMotivo = false; r = await pedir(); }
+      while (!r.ok && nivelExtras < EXTRAS.length - 1) { nivelExtras++; r = await pedir(); }
+      comMotivo = nivelExtras < 2;
       if (!r.ok) throw await falha(r, "Falha ao carregar demandas");
       return r.json();
     },

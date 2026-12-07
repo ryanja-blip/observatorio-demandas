@@ -704,3 +704,29 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
   .g-acao { position: sticky; bottom: 0; z-index: 5; }
   .g-lista, .card { scroll-margin-top: calc(var(--topo) + 12px); }
 }
+
+/* ===== Sugestões no formulário: demanda parecida e tema (dez/2026) ===== */
+.sugestao-box { border-radius: 14px; padding: .7rem .85rem; background: #FFF8E8; border: 1px solid #E8D3A2; font-size: .85rem; color: #4a5860; }
+.sugestao-box p { margin: 0; }
+.sugestao-box ul { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .4rem; }
+.sugestao-box li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; background: #fff; border-radius: 10px; padding: .5rem .6rem; }
+.sugestao-box li span { min-width: 0; display: flex; flex-direction: column; }
+.sugestao-box li b { color: var(--petroleo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugestao-box li small { font-size: .75rem; color: #6b777d; }
+.sugestao-box em { font-style: normal; font-weight: 700; color: var(--aco); white-space: nowrap; font-size: .8rem; }
+.sugestao-nota { font-size: .78rem; color: #778; }
+.tema-sugerido { display: flex; align-items: center; justify-content: space-between; gap: .6rem; background: #EEF5F6; border-color: #C8DCE0; }
+.tema-sugerido[hidden], .sugestao-box[hidden] { display: none; }
+.btn-mini { flex: none; min-height: 34px; padding: 0 .8rem; border-radius: 999px; border: 1.5px solid var(--petroleo); background: #fff; color: var(--petroleo); font: 700 .8rem var(--fonte); cursor: pointer; white-space: nowrap; }
+.btn-mini:hover, .btn-mini:focus-visible { background: var(--petroleo); color: var(--creme); }
+
+/* ---------- Situação da demanda (marcada pela moderação) ---------- */
+.ordem { flex-wrap: wrap; row-gap: 2px; border-radius: 16px; }
+.ordem button { white-space: nowrap; }
+.card-situacao { margin: .35rem 0 .2rem; padding: .4rem .6rem; border-radius: 10px; font-size: .8rem; line-height: 1.35;
+  background: var(--areia); color: var(--petroleo); display: flex; flex-wrap: wrap; gap: .15rem .5rem; align-items: baseline; }
+.card-situacao small { color: var(--texto-2); font-weight: 500; }
+.card-situacao span { flex-basis: 100%; color: var(--grafite); font-weight: 400; }
+.card-situacao.sit-resolvida { background: #DDF3E2; color: #0B5A24; }
+.card-situacao.sit-andamento { background: #FFF1CF; color: #6B4A00; }
+.card .card-situacao.sit-resolvida ~ .card-texto { opacity: .85; }

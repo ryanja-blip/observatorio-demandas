@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/estilo.css?v=20261207c">
+  <link rel="stylesheet" href="css/estilo.css?v=20261207d">
 </head>
 <body>
   <a class="pular" href="#mapa">Pular para o mapa</a>
@@ -124,6 +124,7 @@
               <button role="tab" data-ordem="recentes" aria-selected="true">Recentes</button>
               <button role="tab" data-ordem="apoios" aria-selected="false">Mais apoiadas</button>
               <button role="tab" data-ordem="urgencia" aria-selected="false">Urgentes</button>
+              <button role="tab" data-ordem="resolvidas" aria-selected="false" id="aba-resolvidas" hidden>✅ Resolvidas</button>
             </div>
           </div>
           <div class="filtro-ativo" id="filtro-ativo" hidden></div>
@@ -209,6 +210,7 @@
         <h3>Combinados</h3>
         <p>Sem partido: o observatório não diz em quem votar. Ele mostra o que a juventude capixaba precisa.</p>
         <p>Não pedimos nome, telefone nem e-mail. Tudo o que é registrado é público.</p>
+        <p id="nota-contagem" hidden>Contamos visitas sem cookies e sem guardar quem você é, só para saber quantas pessoas o observatório alcança.</p>
       </div>
     </div>
     <p class="fontes" id="fontes"></p>
@@ -245,6 +247,8 @@
         <label>Título curto
           <input name="titulo" id="f-titulo" maxlength="80" required placeholder="Ex.: Falta iluminação na praça da escola">
         </label>
+        <div class="sugestao-box" id="f-parecidas" hidden aria-live="polite"></div>
+        <div class="sugestao-box tema-sugerido" id="f-tema-sugerido" hidden aria-live="polite"></div>
         <label><span>Descreva o problema <small>(opcional)</small></span>
           <textarea name="descricao" id="f-descricao" maxlength="2000" rows="4" placeholder="O que acontece? Em que horário ou situação? Como isso atrapalha a vida de quem mora ou passa por lá?"></textarea>
           <span class="contador"><b id="f-contador">0</b>/2000</span>
@@ -325,10 +329,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261207c"></script>
-  <script src="js/moderacao.js?v=20261207c"></script>
-  <script src="js/armazenamento.js?v=20261207c"></script>
-  <script src="js/lugares.js?v=20261207c"></script>
-  <script src="js/app.js?v=20261207c"></script>
+  <script src="js/config.js?v=20261207d"></script>
+  <script src="js/moderacao.js?v=20261207d"></script>
+  <script src="js/sugestoes.js?v=20261207d"></script>
+  <script src="js/armazenamento.js?v=20261207d"></script>
+  <script src="js/lugares.js?v=20261207d"></script>
+  <script src="js/app.js?v=20261207d"></script>
 </body>
 </html>

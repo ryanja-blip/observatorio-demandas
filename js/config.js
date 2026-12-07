@@ -28,6 +28,10 @@ window.CONFIG = {
   // Usado nos links de compartilhar e no QR Code dos cartazes. Vazio = usa o endereço atual.
   urlPublica: "https://ryanja-blip.github.io/observatorio-demandas/",
 
+  // Contador de visitas sem cookies (GoatCounter). Coloque só o código da conta,
+  // ex.: "demandajovem" para https://demandajovem.goatcounter.com. Vazio = não conta nada.
+  contagem: "",
+
   categorias: [
     { id: "educacao",     nome: "Educação",              icone: "📚" },
     { id: "saneamento",   nome: "Saneamento básico",     icone: "🚰" },

@@ -10,6 +10,8 @@
   const META = window.CONFIG.metaApoios || 50;
   const CAT = Object.fromEntries(categorias.map(c => [c.id, c]));
   const URG = Object.fromEntries(urgencias.map(u => [u.nivel, u]));
+  // situação marcada pela moderação ("aberta" não mostra nada)
+  const SITUACAO = { encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const semAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -694,18 +696,29 @@
       recentes: (a, b) => new Date(b.criada_em) - new Date(a.criada_em),
       apoios: (a, b) => (b.apoios || 0) - (a.apoios || 0),
       urgencia: (a, b) => b.urgencia - a.urgencia || (b.apoios || 0) - (a.apoios || 0)
-    }[estado.ordem];
+    }[estado.ordem] || ((a, b) => new Date(b.situacao_em || b.criada_em) - new Date(a.situacao_em || a.criada_em));
     const ul = $("#lista-demandas");
+    // a aba "Resolvidas" só aparece quando existe alguma resolvida neste lugar
+    const resolvidas = total.filter(d => d.situacao === "resolvida").length;
+    $("#aba-resolvidas").hidden = !resolvidas;
+    $("#aba-resolvidas").textContent = `Resolvidas (${resolvidas})`;
+    if (!resolvidas && estado.ordem === "resolvidas") {
+      estado.ordem = "recentes";
+      document.querySelectorAll("[data-ordem]").forEach(b => b.setAttribute("aria-selected", b.dataset.ordem === "recentes"));
+    }
     // sem demanda nenhuma, os botões de ordenar só atrapalham
-    $(".ordem").hidden = total.length < 2;
-    if (!lista.length) {
-      ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
+    $(".ordem").hidden = total.length < 2 && !resolvidas;
+    const verRes = estado.ordem === "resolvidas";
+    const cartoes = lista.filter(d => (d.situacao === "resolvida") === verRes);
+    if (!cartoes.length) {
+      ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${verRes ? "Nenhuma demanda resolvida com esse filtro." : lista.length ? "Todas as demandas daqui com esse filtro já foram resolvidas. Veja na aba Resolvidas." : total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
       return;
     }
-    ul.innerHTML = lista.sort(ord).slice(0, 150).map(d => {
+    ul.innerHTML = cartoes.sort(ord).slice(0, 150).map(d => {
       const u = URG[d.urgencia], c = CAT[d.categoria] || CAT.outros, b = BAIRRO[d.bairro];
       const apoiei = window.Banco.jaApoiei(d.id), ap = d.apoios || 0;
       const falta = Math.max(0, META - ap);
+      const sit = SITUACAO[d.situacao], resolvida = d.situacao === "resolvida";
       const extras = [
         d.desde && ["⏳ Há quanto tempo", d.desde], d.afetados && ["👥 Quem é afetado", d.afetados],
         d.referencia && ["📌 Referência", d.referencia], d.sugestao && ["💡 Solução sugerida", d.sugestao],
@@ -718,16 +731,17 @@
         <div>
           <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}</div>
           <h4>${esc(d.titulo)}</h4>
+          ${sit ? `<p class="card-situacao sit-${d.situacao}"><b>${sit}</b>${d.situacao_em ? ` <small>${tempo(d.situacao_em)}</small>` : ""}${d.situacao_nota ? `<span>${esc(d.situacao_nota)}</span>` : ""}</p>` : ""}
           ${d.urgencia_motivo && window.Banco.minha(d.id) ? `<details class="card-porque"><summary>Sua demanda: como a urgência foi calculada</summary>${explicarUrgencia(d)}</details>` : ""}
           ${d.descricao ? `<p class="card-texto">${esc(d.descricao)}</p>` : ""}
           ${extras.length ? `<dl class="card-extras">${extras.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
           ${longo ? `<button class="ler" data-ler aria-expanded="${aberto}">${aberto ? "Mostrar menos" : "Ler tudo"}</button>` : ""}
           ${estado.bairro ? "" : `<div class="onde">📍 ${esc(b?.nome || "?")}, ${esc(MUN[d.mun]?.nome || "")}</div>`}
           <div class="meta">
-            <div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
-            <div class="meta-linha"><span>${falta ? `${plural(ap, "apoio", "apoios")}, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
+            ${resolvida ? "" : `<div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>`}
+            <div class="meta-linha"><span>${resolvida ? `${plural(ap, "apoio", "apoios")} ajudaram a resolver` : falta ?`${plural(ap, "apoio", "apoios")}, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
               <button class="enviar" data-compartilhar="${esc(d.id)}" title="Enviar no WhatsApp" aria-label="Enviar esta demanda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.6-3.6-7.2-7.2l1.6-.4.8 1.8z" fill="currentColor"/></svg></button>
-              <button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button></div>
+              ${resolvida ? "" : `<button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button>`}</div>
           </div>
         </div>
       </li>`;
@@ -864,7 +878,8 @@
   }
   function contadores() {
     const d = estado.demandas, nb = new Set(d.map(x => x.bairro)).size;
-    const ap = d.reduce((s, x) => s + (x.apoios || 0), 0), urg = d.filter(x => x.urgencia === 4).length;
+    const ap = d.reduce((s, x) => s + (x.apoios || 0), 0), urg = d.filter(x => x.urgencia === 4 && x.situacao !== "resolvida").length;
+    const res = d.filter(x => x.situacao === "resolvida").length;
     animarNumero($("#n-total"), d.length);
     // Meta de lançamento: 100, depois 250, 500, 1000…
     const meta = [100, 250, 500, 1000, 2500, 5000].find(m => d.length < m) || 10000;
@@ -882,7 +897,8 @@
       ? "demandas por enquanto. A primeira pode ser a sua."
       : `${d.length === 1 ? "demanda" : "demandas"} em <b>${nb}</b> ${nb === 1 ? "bairro" : "bairros"} da Grande Vitória` +
         (ap ? `, com <b>${ap}</b> ${ap === 1 ? "apoio" : "apoios"}.` : ".") +
-        (urg ? ` <b class="rosa">${urg}</b> ${urg === 1 ? "é urgente" : "são urgentes"}.` : "");
+        (urg ? ` <b class="rosa">${urg}</b> ${urg === 1 ? "é urgente" : "são urgentes"}.` : "") +
+        (res ? ` <b>${res}</b> já ${res === 1 ? "foi resolvida" : "foram resolvidas"}.` : "");
   }
 
   function atualizar() {
@@ -952,8 +968,56 @@
   }
   ["#f-titulo", "#f-descricao", "#f-referencia", "#f-sugestao"].forEach(s => $(s).addEventListener("input", () => {
     $("#f-contador").textContent = $("#f-descricao").value.length;
-    clearTimeout(moderar._t); moderar._t = setTimeout(() => { moderar(); validar(); }, 250);
+    clearTimeout(moderar._t); moderar._t = setTimeout(() => { moderar(); validar(); sugerir(); }, 250);
   }));
+
+  /* ---------- Sugestões enquanto escreve (js/sugestoes.js) ---------- */
+  // 1. já existe algo parecido? melhor apoiar do que repetir
+  // 2. o texto parece de outro tema? sugere trocar
+  function sugerir() {
+    const titulo = $("#f-titulo").value.trim(), descricao = $("#f-descricao").value.trim();
+    const box = $("#f-parecidas"), boxTema = $("#f-tema-sugerido");
+    const parecidas = titulo.length >= 4 ? window.Sugestoes.parecidas({ titulo, descricao, mun: fMun.value, bairro: fBairro.value, categoria: form.categoria }, estado.demandas) : [];
+    box.hidden = !parecidas.length;
+    if (parecidas.length) box.innerHTML = `<p><b>👀 Já existe algo parecido por aqui.</b> Apoiar a mesma demanda dá mais força do que repetir.</p>
+      <ul>${parecidas.map(d => {
+        const ja = window.Banco.jaApoiei(d.id);
+        return `<li><span><b>${esc(d.titulo)}</b><small>${esc(BAIRRO[d.bairro]?.nome || "")} · ${plural(d.apoios || 0, "apoio", "apoios")}</small></span>
+          ${ja ? `<em>✓ Você já apoia</em>` : `<button type="button" class="btn-mini" data-apoiar-parecida="${esc(d.id)}">✋ Apoiar esta</button>`}</li>`;
+      }).join("")}</ul><p class="sugestao-nota">Se for outro problema, é só continuar.</p>`;
+
+    const t = window.Sugestoes.tema(`${titulo} ${descricao}`);
+    const trocar = t && t.categoria !== form.categoria && (form.categoria === "outros" || !form.categoria || t.forca >= 2);
+    boxTema.hidden = !trocar;
+    if (trocar) boxTema.innerHTML = `<p>💡 Parece ser de <b>${CAT[t.categoria].icone} ${esc(CAT[t.categoria].nome)}</b>${form.categoria ? `, não de ${esc(CAT[form.categoria].nome)}` : ""}.</p>
+      <button type="button" class="btn-mini" data-trocar-tema="${t.categoria}">Trocar tema</button>`;
+  }
+  $("#f-tema-sugerido").addEventListener("click", e => {
+    const b = e.target.closest("[data-trocar-tema]"); if (!b) return;
+    form.categoria = b.dataset.trocarTema;
+    document.querySelectorAll(".cat-op").forEach(x => x.setAttribute("aria-checked", x.dataset.cat === form.categoria));
+    toast(`Tema trocado para ${CAT[form.categoria].nome}.`);
+    sugerir(); validar();
+  });
+  $("#f-parecidas").addEventListener("click", async e => {
+    const b = e.target.closest("[data-apoiar-parecida]"); if (!b) return;
+    const id = b.dataset.apoiarParecida, d = estado.demandas.find(x => x.id === id);
+    b.disabled = true;
+    try {
+      const r = await window.Banco.apoiar(id);
+      if (d) {
+        d.apoios = typeof r?.apoios === "number" ? r.apoios : (d.apoios || 0) + 1;
+        if (r?.urgencia) { d.urgencia = r.urgencia; d.urgencia_motivo = r.urgencia_motivo; }
+      }
+      dlg.close();
+      estado.expandidos.add(id); estado.novaId = id;
+      if (d) abrirBairro(d.bairro);
+      contadores();
+      setTimeout(() => rolarGaveta(document.querySelector(".card.nova")), 700);
+      setTimeout(() => { if (estado.novaId === id) estado.novaId = null; }, 6000);
+      toast("Apoio registrado! Juntos a gente pesa mais.");
+    } catch (err) { toast(err?.amigavel || "Não deu para apoiar agora. Tente de novo."); b.disabled = false; }
+  });
 
   function passoValido(p) {
     if (p === 1) return fMun.value && fBairro.value;
@@ -984,6 +1048,7 @@
     $("#btn-detalhes").hidden = p !== 3;
     $("#passo-n").textContent = p <= 3 ? `Passo ${p} de 3` : p === 4 ? "Detalhes (opcional)" : "Pronto!";
     moderar(); validar();
+    if (p === 3) sugerir();
     const foco = document.querySelector(`.passo[data-passo="${p}"] select, .passo[data-passo="${p}"] input, .passo[data-passo="${p}"] button`);
     foco?.focus({ preventScroll: true });
     $("#form-demanda").scrollTop = 0;
@@ -1000,6 +1065,7 @@
     }
     document.querySelectorAll("#f-afetados .chip").forEach(x => x.setAttribute("aria-pressed", "false"));
     $("#f-contador").textContent = "0";
+    $("#f-parecidas").hidden = $("#f-tema-sugerido").hidden = true;
     $("#festa").classList.remove("acende");
     fMun.value = estado.mun || "";
     preencherBairros(estado.mun, estado.bairro);
@@ -1181,7 +1247,8 @@
   if (dLink && BAIRRO[dLink.bairro]) {
     // destaca a demanda do link: aberta, no topo e brilhando por uns segundos
     estado.expandidos.add(dLink.id); estado.novaId = dLink.id;
-    estado.ordem = "recentes";
+    estado.ordem = dLink.situacao === "resolvida" ? "resolvidas" : "recentes";
+    document.querySelectorAll("[data-ordem]").forEach(b => b.setAttribute("aria-selected", b.dataset.ordem === estado.ordem));
     abrirBairro(dLink.bairro);
     setTimeout(() => {
       rolarGaveta(document.querySelector(".card.nova"));
@@ -1191,4 +1258,14 @@
   else if (h.startsWith("#b=") && BAIRRO[h.slice(3)]) abrirBairro(h.slice(3));
   else if (h.startsWith("#m=") && MUN[h.slice(3)]) abrirMun(h.slice(3));
   else atualizar();
+
+  // Contador de visitas sem cookies (GoatCounter), só se houver código em config.js
+  const contagem = (window.CONFIG.contagem || "").trim();
+  if (/^[a-z0-9-]+$/i.test(contagem) && !/^(localhost|127\.)/.test(location.hostname)) {
+    const s = document.createElement("script");
+    s.async = true; s.src = "https://gc.zgo.at/count.js";
+    s.dataset.goatcounter = `https://${contagem}.goatcounter.com/count`;
+    document.body.appendChild(s);
+    $("#nota-contagem").hidden = false;
+  }
 })();

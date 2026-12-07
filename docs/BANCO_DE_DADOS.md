@@ -80,3 +80,30 @@ insert into privado.urgencia_sinais values ('vazamento', 'saude');           -- 
 update privado.urgencia_grupos set pontos = 5 where grupo = 'saude';          -- peso de um grupo
 update public.demandas set apoios = apoios;                                   -- recalcular tudo
 ```
+
+## Situação das demandas e painel de moderação (atualização 5)
+
+Cada demanda pode estar **aberta**, **encaminhada ao poder público**, **em andamento** ou **resolvida**, com uma nota curta que aparece no site (ex.: "Ofício enviado à Prefeitura em 10/12"). As resolvidas saem da lista principal e vão para a aba **Resolvidas**.
+
+Quem muda isso é a moderação, pelo painel **`moderar.html`** (ex.: `https://ryanja-blip.github.io/observatorio-demandas/moderar.html`). Lá dá para ver denúncias, esconder ou devolver demandas, corrigir o tema e mudar a situação, sem SQL.
+
+Para ligar (uma vez só):
+
+1. **SQL Editor → New query**: cole todo o [`supabase-v5.sql`](supabase-v5.sql) e clique **Run**.
+2. Ainda no SQL Editor, rode esta linha **com o seu e-mail** (não salve o e-mail no GitHub):
+   ```sql
+   insert into privado.moderadores values ('seu-email@exemplo.com') on conflict do nothing;
+   ```
+3. **Authentication → Users → Add user → Create new user**: mesmo e-mail, uma senha forte, e marque **Auto Confirm User**.
+4. Recomendado: **Authentication → Sign In / Providers** e desligue **Allow new users to sign up**. Assim ninguém cria conta sozinho. (Mesmo se criar, não entra no painel: só quem está em `privado.moderadores`.)
+5. Abra `moderar.html`, entre com esse e-mail e senha.
+
+Para incluir outra pessoa na moderação: repita os passos 2 e 3 com o e-mail dela. Para tirar: `delete from privado.moderadores where email = 'email@dela.com';`
+
+## Contador de visitas sem cookies (opcional)
+
+O site pode contar visitas com o [GoatCounter](https://www.goatcounter.com), que é gratuito, não usa cookies e não guarda quem é a pessoa.
+
+1. Crie uma conta em goatcounter.com. Ele pede um "código" (ex.: `demandajovem`), que vira `demandajovem.goatcounter.com`.
+2. Em `js/config.js`, coloque o código em `contagem: "demandajovem"`.
+3. Publique. As visitas aparecem no painel do GoatCounter, e o rodapé do site passa a avisar que conta visitas sem cookies.

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moderação · Observatório Demanda Jovem</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="img/logo.jpg" type="image/jpeg">
+  <!--
+    Painel de moderação. Só funciona para quem:
+      1. tem usuário no Supabase (Authentication → Users), e
+      2. está na lista privado.moderadores (docs/supabase-v5.sql).
+    O login vai direto para o Supabase. A senha nunca fica guardada aqui;
+    o "passe" do login fica só nesta aba e some ao fechar.
+  -->
+  <style>
+    :root { --petroleo: #123C44; --ouro: #C6A15B; --creme: #F4EFE9; --areia: #E5DDD0; --mata: #011A0A; --cinza: #5A6670; --rosa: #E0708A; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--creme); color: var(--mata); font-size: 15px; }
+    header { background: var(--petroleo); color: var(--creme); padding: .8rem 1.2rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+    header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+    header a, header button { color: var(--creme); font: inherit; font-size: .9rem; }
+    header button { background: none; border: 2px solid var(--creme); border-radius: 999px; padding: .3rem .9rem; cursor: pointer; }
+    main { max-width: 980px; margin: 0 auto; padding: 1.2rem; }
+    .caixa { background: #fff; border-radius: 16px; padding: 1.2rem; box-shadow: 0 4px 14px rgba(1,26,10,.08); }
+    #entrar { max-width: 380px; margin: 3rem auto; display: grid; gap: .8rem; }
+    #entrar h2 { margin: 0; font-size: 1.2rem; }
+    label { display: grid; gap: .25rem; font-weight: 700; font-size: .85rem; }
+    input, select, textarea { font: inherit; font-weight: 400; padding: .5rem .6rem; border: 1.5px solid #c9c2b6; border-radius: 10px; background: #fff; color: inherit; width: 100%; }
+    textarea { resize: vertical; min-height: 2.6rem; }
+    .btn { border: 0; border-radius: 999px; padding: .55rem 1.2rem; font: inherit; font-weight: 700; cursor: pointer; background: var(--petroleo); color: var(--creme); }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .btn-ouro { background: var(--ouro); color: var(--mata); }
+    .erro { color: #A3123A; font-size: .9rem; margin: 0; }
+    .nota { color: var(--cinza); font-size: .85rem; margin: 0; line-height: 1.4; }
+    .barra { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+    .barra .filtros { display: flex; background: var(--areia); border-radius: 999px; padding: 3px; flex-wrap: wrap; }
+    .barra .filtros button { border: 0; background: none; border-radius: 999px; padding: .35rem .8rem; font: inherit; font-size: .85rem; font-weight: 700; color: var(--petroleo); cursor: pointer; }
+    .barra .filtros button[aria-pressed="true"] { background: #fff; }
+    .barra input[type=search] { flex: 1; min-width: 180px; width: auto; }
+    .item { margin-bottom: .9rem; display: grid; gap: .6rem; }
+    .item.escondida { border-left: 6px solid var(--rosa); }
+    .item.salvo { outline: 3px solid #6FBF85; }
+    .item h3 { margin: 0; font-size: 1rem; }
+    .item .texto { margin: 0; white-space: pre-wrap; line-height: 1.4; font-size: .92rem; }
+    .info { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .8rem; color: var(--cinza); }
+    .info b { color: var(--mata); }
+    .alerta { color: #A3123A; font-weight: 700; }
+    .campos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+    .campos .largo { grid-column: 1 / -1; }
+    .marcas { display: flex; gap: 1.2rem; flex-wrap: wrap; align-items: center; }
+    .marcas label { display: flex; gap: .4rem; align-items: center; font-weight: 500; }
+    .marcas input { width: auto; }
+    .acoes { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+    .acoes a { font-size: .85rem; color: var(--petroleo); }
+    .vazio { text-align: center; color: var(--cinza); padding: 2rem; }
+    @media (max-width: 600px) { .campos { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Moderação · Demanda Jovem</h1>
+    <a href="./">Voltar ao site</a>
+    <button type="button" id="sair" hidden>Sair</button>
+  </header>
+
+  <main>
+    <form class="caixa" id="entrar" hidden>
+      <h2>Entrar</h2>
+      <p class="nota">Só para quem cuida do observatório. Use o e-mail e a senha cadastrados no Supabase.</p>
+      <label>E-mail <input type="email" id="email" autocomplete="username" required></label>
+      <label>Senha <input type="password" id="senha" autocomplete="current-password" required></label>
+      <button class="btn btn-ouro" id="btn-entrar">Entrar</button>
+      <p class="erro" id="erro-entrar" role="alert"></p>
+    </form>
+
+    <section id="painel" hidden>
+      <div class="barra">
+        <div class="filtros" role="group" aria-label="Mostrar">
+          <button type="button" data-filtro="atencao" aria-pressed="true">Precisam de atenção</button>
+          <button type="button" data-filtro="escondidas" aria-pressed="false">Escondidas</button>
+          <button type="button" data-filtro="andamento" aria-pressed="false">Encaminhadas / em andamento</button>
+          <button type="button" data-filtro="resolvidas" aria-pressed="false">Resolvidas</button>
+          <button type="button" data-filtro="todas" aria-pressed="false">Todas</button>
+        </div>
+        <input type="search" id="busca" placeholder="Buscar no título, texto ou bairro" aria-label="Buscar">
+      </div>
+      <p class="nota" id="resumo"></p>
+      <div id="lista"></div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="dados/territorios.js"></script>
+  <script src="js/config.js?v=20261207d"></script>
+  <script>
+  (function () {
+    const C = window.CONFIG, BASE = C.supabase.url.replace(/\/$/, ""), CHAVE = C.supabase.chave;
+    const $ = s => document.querySelector(s);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const CAT = Object.fromEntries(C.categorias.map(c => [c.id, c]));
+    const URG = Object.fromEntries(C.urgencias.map(u => [u.nivel, u.nome]));
+    const SIT = { aberta: "Aberta", encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+    // nomes de bairros e cidades
+    const NOME = {};
+    window.GEO.municipios.features.forEach(f => NOME[f.properties.id] = f.properties.nome);
+    window.GEO.bairros.features.forEach(f => NOME[f.properties.id] = f.properties.nome);
+    Object.entries(window.GEO.antigos || {}).forEach(([v, n]) => NOME[v] = NOME[n]);
+
+    // o "passe" do login fica só nesta aba (sessionStorage) e vence sozinho
+    const PASSE = "dj_mod_passe";
+    let passe = JSON.parse(sessionStorage.getItem(PASSE) || "null");
+    if (passe && passe.vence < Date.now()) passe = null;
+    let demandas = [], filtro = "atencao";
+
+    const ERROS = {
+      "Invalid login credentials": "E-mail ou senha errados.",
+      "Email not confirmed": "Esse e-mail ainda não foi confirmado no Supabase.",
+      sem_permissao: "Este e-mail não está na lista de moderadores (privado.moderadores).",
+      "Could not find the function": "O banco ainda não tem o painel. Rode o docs/supabase-v5.sql no Supabase."
+    };
+    const traduz = txt => { const k = Object.keys(ERROS).find(k => txt.includes(k)); return k ? ERROS[k] : txt || "Algo deu errado."; };
+
+    async function rpc(nome, corpo) {
+      const r = await fetch(`${BASE}/rest/v1/rpc/${nome}`, {
+        method: "POST",
+        headers: { apikey: CHAVE, Authorization: "Bearer " + passe.token, "Content-Type": "application/json" },
+        body: JSON.stringify(corpo || {})
+      });
+      if (r.status === 401) { sair(); throw new Error("Sua sessão venceu. Entre de novo."); }
+      if (!r.ok) { let t = ""; try { const j = await r.json(); t = `${j.message || ""} ${j.details || ""}`; } catch { } throw new Error(traduz(t)); }
+      return r.json();
+    }
+
+    function mostrar() {
+      $("#entrar").hidden = !!passe; $("#painel").hidden = !passe; $("#sair").hidden = !passe;
+      if (passe) carregar(); else $("#email").focus();
+    }
+
+    $("#entrar").addEventListener("submit", async e => {
+      e.preventDefault();
+      $("#btn-entrar").disabled = true; $("#erro-entrar").textContent = "";
+      try {
+        const r = await fetch(`${BASE}/auth/v1/token?grant_type=password`, {
+          method: "POST", headers: { apikey: CHAVE, "Content-Type": "application/json" },
+          body: JSON.stringify({ email: $("#email").value.trim(), password: $("#senha").value })
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(traduz(j.error_description || j.msg || j.message || ""));
+        passe = { token: j.access_token, vence: Date.now() + (j.expires_in - 60) * 1000 };
+        sessionStorage.setItem(PASSE, JSON.stringify(passe));
+        $("#senha").value = "";
+        mostrar();
+      } catch (err) { $("#erro-entrar").textContent = err.message; }
+      $("#btn-entrar").disabled = false;
+    });
+
+    function sair() {
+      if (passe) fetch(`${BASE}/auth/v1/logout`, { method: "POST", headers: { apikey: CHAVE, Authorization: "Bearer " + passe.token } }).catch(() => { });
+      passe = null; sessionStorage.removeItem(PASSE); mostrar();
+    }
+    $("#sair").addEventListener("click", sair);
+
+    async function carregar() {
+      $("#lista").innerHTML = `<p class="vazio">Carregando…</p>`;
+      try { demandas = await rpc("mod_listar"); desenhar(); }
+      catch (err) { $("#lista").innerHTML = `<p class="vazio erro">${esc(err.message)}</p>`; }
+    }
+
+    const FILTROS = {
+      atencao: d => d.oculta || d.denuncias > 0,
+      escondidas: d => d.oculta,
+      andamento: d => d.situacao === "encaminhada" || d.situacao === "andamento",
+      resolvidas: d => d.situacao === "resolvida",
+      todas: () => true
+    };
+    const semAcento = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+    function desenhar() {
+      const q = semAcento($("#busca").value.trim());
+      const lista = demandas.filter(FILTROS[filtro]).filter(d => !q || semAcento(`${d.titulo} ${d.descricao} ${NOME[d.bairro]} ${NOME[d.mun]}`).includes(q));
+      const esc_ = demandas.filter(d => d.oculta).length, den = demandas.filter(d => d.denuncias > 0 && !d.oculta).length;
+      $("#resumo").textContent = `${demandas.length} demandas no total · ${esc_} escondidas · ${den} com denúncia no ar · mostrando ${Math.min(lista.length, 200)}`;
+      $("#lista").innerHTML = !lista.length ? `<p class="vazio">Nada por aqui. ${filtro === "atencao" ? "Nenhuma denúncia para revisar. 🎉" : ""}</p>` :
+        lista.slice(0, 200).map(d => `
+        <article class="caixa item ${d.oculta ? "escondida" : ""}" data-id="${esc(d.id)}">
+          <div class="info">
+            <span>${CAT[d.categoria]?.icone || ""} ${esc(CAT[d.categoria]?.nome || d.categoria)}</span>
+            <span>📍 ${esc(NOME[d.bairro] || d.bairro)}, ${esc(NOME[d.mun] || "")}</span>
+            <span>${new Date(d.criada_em).toLocaleDateString("pt-BR")}</span>
+            <span>Urgência <b>${esc(URG[d.urgencia] || "")}</b></span>
+            <span><b>${d.apoios || 0}</b> ${d.apoios === 1 ? "apoio" : "apoios"}</span>
+            ${d.denuncias ? `<span class="alerta">⚠ ${d.denuncias} ${d.denuncias === 1 ? "denúncia" : "denúncias"}</span>` : ""}
+            ${d.oculta ? `<span class="alerta">Escondida do site</span>` : ""}
+          </div>
+          <h3>${esc(d.titulo)}</h3>
+          ${d.descricao ? `<p class="texto">${esc(d.descricao)}</p>` : ""}
+          ${[d.desde && `Há quanto tempo: ${d.desde}`, d.afetados && `Quem é afetado: ${d.afetados}`, d.referencia && `Referência: ${d.referencia}`, d.sugestao && `Solução sugerida: ${d.sugestao}`, d.perfil && `Quem registrou: ${d.perfil}`].filter(Boolean).map(t => `<p class="nota">${esc(t)}</p>`).join("")}
+          <div class="campos">
+            <label>Situação
+              <select name="situacao">${Object.entries(SIT).map(([k, v]) => `<option value="${k}" ${(d.situacao || "aberta") === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+            </label>
+            <label>Tema
+              <select name="categoria">${C.categorias.map(c => `<option value="${c.id}" ${d.categoria === c.id ? "selected" : ""}>${c.icone} ${esc(c.nome)}</option>`).join("")}</select>
+            </label>
+            <label class="largo">Nota pública sobre a situação <small>(aparece no site; até 300 letras, sem dados pessoais)</small>
+              <textarea name="situacao_nota" maxlength="300" rows="2" placeholder="Ex.: Ofício enviado à Prefeitura em 10/12.">${esc(d.situacao_nota || "")}</textarea>
+            </label>
+          </div>
+          <div class="marcas">
+            <label><input type="checkbox" name="oculta" ${d.oculta ? "checked" : ""}> Esconder do site</label>
+            <label title="Denúncias não escondem mais esta demanda"><input type="checkbox" name="protegida" ${d.protegida ? "checked" : ""}> Proteger de denúncias</label>
+          </div>
+          <div class="acoes">
+            <button class="btn" data-salvar>Salvar</button>
+            ${d.oculta ? "" : `<a href="./#d=${encodeURIComponent(d.id)}" target="_blank" rel="noopener">Ver no site ↗</a>`}
+            <span class="nota" data-status role="status"></span>
+          </div>
+        </article>`).join("");
+    }
+
+    document.querySelectorAll("[data-filtro]").forEach(b => b.addEventListener("click", () => {
+      filtro = b.dataset.filtro;
+      document.querySelectorAll("[data-filtro]").forEach(x => x.setAttribute("aria-pressed", x === b));
+      desenhar();
+    }));
+    $("#busca").addEventListener("input", desenhar);
+
+    $("#lista").addEventListener("click", async e => {
+      const btn = e.target.closest("[data-salvar]"); if (!btn) return;
+      const art = btn.closest("[data-id]"), id = art.dataset.id, f = n => art.querySelector(`[name=${n}]`);
+      const mudancas = {
+        situacao: f("situacao").value, situacao_nota: f("situacao_nota").value,
+        categoria: f("categoria").value, oculta: f("oculta").checked, protegida: f("protegida").checked
+      };
+      btn.disabled = true; art.querySelector("[data-status]").textContent = "Salvando…";
+      try {
+        const nova = await rpc("mod_atualizar", { demanda_id: id, mudancas });
+        demandas = demandas.map(d => d.id === id ? nova : d);
+        desenhar();
+        const novo = document.querySelector(`[data-id="${CSS.escape(id)}"]`);
+        if (novo) {
+          novo.querySelector("[data-status]").textContent = "✓ Salvo";
+          novo.classList.add("salvo"); setTimeout(() => novo.classList.remove("salvo"), 1500);
+        }
+      } catch (err) { art.querySelector("[data-status]").textContent = err.message; btn.disabled = false; }
+    });
+
+    mostrar();
+  })();
+  </script>
+</body>
+</html>
