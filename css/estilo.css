@@ -741,3 +741,47 @@ body.alto-contraste .enviar, body.alto-contraste .ranking button { border-color:
 .hero-minhas.tem-novidade { border-color: var(--ouro); background: rgba(198, 161, 91, .18); }
 .tag-sua { background: var(--petroleo); color: var(--creme); }
 .mb-botoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* ---------- Carregando (antes de os dados chegarem) ---------- */
+.carregando-num { display: inline-block; opacity: .5; animation: piscar 1s ease-in-out infinite; }
+.hp-esqueleto { height: 46px; border-radius: 12px; margin-bottom: 6px; list-style: none;
+  background: linear-gradient(90deg, #e9e3da 25%, #f4efe9 50%, #e9e3da 75%); background-size: 200% 100%; animation: brilho 1.2s linear infinite; }
+@keyframes brilho { to { background-position: -200% 0; } }
+@keyframes piscar { 50% { opacity: .15; } }
+@media (prefers-reduced-motion: reduce) { .hp-esqueleto, .carregando-num { animation: none; } }
+
+/* No celular o "Aa" fica compacto para não cobrir nomes do mapa */
+@media (max-width: 900px) {
+  .leitura-botao { width: 34px; padding: 0; justify-content: center; font-size: 0; gap: 0; }
+  .leitura-botao b { font-size: 15px; }
+}
+
+/* Bolinhas na visão geral: ícone do tema + número no canto */
+.bolha.com-icone { background: #fff; border: 3px solid var(--c); }
+.bolha.com-icone i { font-style: normal; font-size: 14px; line-height: 1; }
+.bolha.com-icone b { position: absolute; top: -7px; right: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--petroleo); color: #fff; font-size: 11px; line-height: 18px; text-align: center; border: 1.5px solid #fff; }
+
+/* Cartão do bairro no mapa */
+.cartao-bairro .leaflet-popup-content-wrapper { border-radius: 18px; box-shadow: var(--sombra); background: var(--creme); }
+.cartao-bairro .leaflet-popup-content { margin: .9rem 1rem; font-family: var(--fonte); color: var(--grafite); min-width: 190px; }
+.cartao-bairro .leaflet-popup-tip { background: var(--creme); }
+.cartao-bairro h4 { margin: 0 0 .2rem; font: 800 1.15rem/1.15 var(--fonte-titulo); color: var(--mata); }
+.cartao-bairro .cb-onde { margin: 0; font-size: .72rem; font-weight: 700; color: var(--aco); text-transform: uppercase; letter-spacing: .04em; }
+.cartao-bairro .cb-num, .cartao-bairro .cb-tema { margin: .15rem 0; font-size: .85rem; }
+.cartao-bairro .cb-num b { color: var(--petroleo); }
+.cartao-bairro .cb-botoes { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
+.cartao-bairro .cb-botoes .btn { flex: 1 1 auto; justify-content: center; }
+.cartao-bairro a.leaflet-popup-close-button { top: 6px; right: 6px; width: 24px; height: 24px; font-size: 20px; }
+
+/* Filtro por tema em cima do mapa */
+.temas-mapa { display: flex; gap: .35rem; margin-top: .5rem; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; -webkit-overflow-scrolling: touch; }
+.temas-mapa::-webkit-scrollbar { display: none; }
+.temas-mapa button { flex: none; border: 0; border-radius: 999px; padding: .38rem .7rem; background: rgba(255, 255, 255, .95); color: var(--petroleo);
+  font: 700 .8rem var(--fonte); box-shadow: var(--sombra-leve); cursor: pointer; white-space: nowrap; }
+.temas-mapa button[aria-pressed="true"] { background: var(--petroleo); color: #fff; }
+/* a dica desce para não cobrir a fileira de temas; telas médias ganham painel mais estreito */
+.dica-mapa { top: 12.4rem; }
+@media (min-width: 901px) and (max-width: 1150px) { :root { --gaveta: 360px; } }
+/* no celular, a fileira de temas não passa por baixo dos botões + e − */
+@media (max-width: 900px) { .temas-mapa { margin-right: 46px; } }

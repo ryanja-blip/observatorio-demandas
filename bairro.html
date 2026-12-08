@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Histórico do bairro · Observatório Demanda Jovem</title>
+  <meta name="description" content="O que foi pedido, encaminhado e resolvido no bairro, no Observatório Demanda Jovem.">
+  <link rel="icon" href="img/logo.jpg" type="image/jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+  <!--
+    Histórico de um bairro (?b=<id>) ou de uma cidade (?m=<id>):
+    números, temas, demandas em aberto e a linha do tempo do que foi
+    registrado, encaminhado e resolvido. Feito para levar à associação de
+    moradores, ao grêmio ou à câmara (dá para imprimir ou salvar em PDF).
+  -->
+  <style>
+    :root { --petroleo: #123C44; --ouro: #C6A15B; --ouro-claro: #E4D3AE; --creme: #F4EFE9; --areia: #E5DDD0; --mata: #011A0A; --aco: #3F6B75; --cinza: #5A6670; --rosa: #E0708A; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-family: "DM Sans", system-ui, sans-serif; background: var(--creme); color: var(--mata); line-height: 1.45; }
+    .barra { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .7rem 1rem; background: var(--petroleo); color: var(--creme); }
+    .barra a, .barra button { border: 2px solid var(--creme); background: transparent; color: var(--creme); border-radius: 999px; padding: .45rem 1rem; font: 700 .9rem inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+    .barra .ouro { background: var(--ouro); border-color: var(--ouro); color: var(--mata); }
+    .barra .esp { flex: 1; }
+    main { max-width: 860px; margin: 0 auto; padding: 1.5rem 1.2rem 3rem; }
+    .topo { display: grid; grid-template-columns: 1fr auto; gap: 1.5rem; align-items: start; }
+    .kicker { margin: 0; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--aco); }
+    h1 { margin: .2rem 0 .3rem; font: 800 clamp(2rem, 6vw, 3rem)/1.05 "Bricolage Grotesque", sans-serif; letter-spacing: -.02em; }
+    .sub { margin: 0; color: var(--cinza); }
+    .qr { background: #fff; border-radius: 16px; padding: .7rem; width: 130px; text-align: center; box-shadow: 0 4px 14px rgba(1,26,10,.08); }
+    .qr svg { width: 100%; height: auto; display: block; }
+    .qr small { display: block; font-size: .7rem; color: var(--cinza); margin-top: .3rem; }
+    .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: .6rem; margin: 1.5rem 0; }
+    .numeros div { background: #fff; border-radius: 16px; padding: .8rem; }
+    .numeros b { display: block; font: 800 2rem/1 "Bricolage Grotesque", sans-serif; color: var(--petroleo); }
+    .numeros span { font-size: .82rem; color: var(--cinza); }
+    h2 { font: 800 1.3rem "Bricolage Grotesque", sans-serif; margin: 2rem 0 .7rem; }
+    .temas { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .temas span { background: #fff; border-radius: 999px; padding: .35rem .8rem; font-size: .88rem; }
+    .lista { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+    .lista li { background: #fff; border-radius: 14px; padding: .75rem .9rem; display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: center; }
+    .lista .ic { font-size: 1.4rem; }
+    .lista b { display: block; }
+    .lista small { color: var(--cinza); }
+    .lista .ap { font-weight: 800; color: var(--petroleo); white-space: nowrap; }
+    .tempo { list-style: none; margin: 0; padding: 0 0 0 1.2rem; border-left: 3px solid var(--areia); }
+    .tempo li { position: relative; padding: 0 0 1rem .6rem; }
+    .tempo li::before { content: ""; position: absolute; left: -1.62rem; top: .3rem; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--aco)); border: 3px solid var(--creme); }
+    .tempo .quando { font-size: .78rem; font-weight: 700; color: var(--cinza); text-transform: uppercase; letter-spacing: .03em; }
+    .tempo .o-que { display: block; }
+    .tempo .nota { display: block; font-size: .88rem; color: var(--aco); }
+    .vazio { color: var(--cinza); background: #fff; border-radius: 14px; padding: 1rem; }
+    footer { margin-top: 2.5rem; font-size: .8rem; color: var(--cinza); border-top: 1px solid var(--areia); padding-top: 1rem; }
+    @media (max-width: 600px) { .topo { grid-template-columns: 1fr; } .qr { display: none; } .numeros { grid-template-columns: repeat(2, 1fr); } }
+    @media print {
+      .barra { display: none; }
+      body { background: #fff; }
+      main { padding: 0; }
+      .numeros div, .lista li, .temas span, .qr, .vazio { border: 1px solid #ddd; }
+      .lista li, .tempo li { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="barra" aria-label="Ações">
+    <a href="./" id="voltar">← Voltar ao mapa</a>
+    <span class="esp"></span>
+    <button type="button" id="compartilhar">Enviar no WhatsApp</button>
+    <button type="button" class="ouro" onclick="print()">🖨️ Imprimir ou salvar PDF</button>
+  </nav>
+  <main>
+    <div class="topo">
+      <div>
+        <p class="kicker" id="kicker">Histórico do bairro</p>
+        <h1 id="titulo">Carregando…</h1>
+        <p class="sub" id="sub"></p>
+      </div>
+      <div class="qr"><div id="qr" role="img" aria-label="QR Code para o mapa deste lugar"></div><small>Abra o mapa e apoie</small></div>
+    </div>
+    <div class="numeros" id="numeros"></div>
+    <section id="sec-temas"><h2>O que mais pedem</h2><div class="temas" id="temas"></div></section>
+    <section><h2>Em aberto, das mais apoiadas para as menos</h2><ul class="lista" id="abertas"></ul></section>
+    <section><h2>Linha do tempo</h2><ol class="tempo" id="tempo"></ol></section>
+    <footer id="rodape"></footer>
+  </main>
+
+  <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="dados/territorios.js"></script>
+  <script src="js/config.js?v=20261208a"></script>
+  <script src="js/moderacao.js?v=20261208a"></script>
+  <script src="js/armazenamento.js?v=20261208a"></script>
+  <script>
+  (async function () {
+    const C = window.CONFIG, $ = s => document.querySelector(s);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+    const data = iso => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
+    const CAT = Object.fromEntries(C.categorias.map(c => [c.id, c]));
+    const URG = Object.fromEntries(C.urgencias.map(u => [u.nivel, u]));
+    const NOME = {}, MUN_DE = {};
+    window.GEO.municipios.features.forEach(f => NOME[f.properties.id] = f.properties.nome);
+    window.GEO.bairros.features.forEach(f => { NOME[f.properties.id] = f.properties.nome; MUN_DE[f.properties.id] = f.properties.mun; });
+    const ANTIGOS = window.GEO.antigos || {};
+
+    const q = new URLSearchParams(location.search), b = q.get("b"), m = q.get("m") || (b && MUN_DE[b]);
+    if (!b && !m || (b && !NOME[b]) || (m && !NOME[m])) { $("#titulo").textContent = "Lugar não encontrado"; return; }
+    const lugar = b ? NOME[b] : NOME[m];
+    document.title = `${lugar}: histórico · Observatório Demanda Jovem`;
+    $("#kicker").textContent = b ? `Histórico do bairro · ${NOME[m]}` : "Histórico da cidade";
+    $("#titulo").textContent = lugar;
+    const hash = b ? `#b=${b}` : `#m=${m}`;
+    const URL_SITE = C.urlPublica || location.href.split("#")[0].split("?")[0].replace(/bairro\.html$/, "");
+    $("#voltar").href = `./${hash}`;
+
+    if (window.qrcode) { const qr = qrcode(0, "M"); qr.addData(URL_SITE + hash); qr.make(); $("#qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }
+
+    let todas = [];
+    try { todas = await window.Banco.listar(); }
+    catch { $("#sub").textContent = "Não foi possível carregar as demandas agora. Tente de novo em instantes."; return; }
+    const limpa = d => window.Moderacao.checar({ titulo: d.titulo, descricao: d.descricao, referencia: d.referencia, sugestao: d.sugestao }).ok;
+    const ds = todas.map(d => ANTIGOS[d.bairro] && !NOME[d.bairro] ? { ...d, bairro: ANTIGOS[d.bairro] } : d)
+      .filter(d => !d.exemplo && limpa(d) && (b ? d.bairro === b : d.mun === m));
+
+    const resolvidas = ds.filter(d => d.situacao === "resolvida"), andamento = ds.filter(d => d.situacao === "encaminhada" || d.situacao === "andamento");
+    const abertas = ds.filter(d => d.situacao !== "resolvida").sort((x, y) => (y.apoios || 0) - (x.apoios || 0) || new Date(y.criada_em) - new Date(x.criada_em));
+    const apoios = ds.reduce((s, d) => s + (d.apoios || 0), 0);
+    $("#sub").textContent = ds.length ? `Desde ${data(ds.map(d => d.criada_em).sort()[0])}, a juventude de ${lugar} registrou ${plural(ds.length, "demanda", "demandas")} no observatório.` : `Ninguém registrou demandas em ${lugar} ainda.`;
+    $("#numeros").innerHTML = [[ds.length, "demandas"], [apoios, "apoios de vizinhos"], [andamento.length, "encaminhadas ou em andamento"], [resolvidas.length, "resolvidas"]]
+      .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
+
+    const temas = {}; ds.forEach(d => temas[d.categoria] = (temas[d.categoria] || 0) + 1);
+    const ts = Object.entries(temas).sort((x, y) => y[1] - x[1]);
+    $("#sec-temas").hidden = !ts.length;
+    $("#temas").innerHTML = ts.map(([c, n]) => `<span>${CAT[c]?.icone || "•"} ${esc(CAT[c]?.nome || c)} · <b>${n}</b></span>`).join("");
+
+    const onde = d => b ? "" : ` · ${esc(NOME[d.bairro] || "")}`;
+    $("#abertas").innerHTML = abertas.length ? abertas.map(d => `<li><span class="ic" aria-hidden="true">${(CAT[d.categoria] || CAT.outros).icone}</span>
+      <span><b>${esc(d.titulo)}</b><small>Urgência ${esc(URG[d.urgencia]?.nome || "")}${onde(d)} · desde ${data(d.criada_em)}${d.situacao === "encaminhada" ? " · 📨 encaminhada" : d.situacao === "andamento" ? " · 🔧 em andamento" : ""}</small></span>
+      <span class="ap">✋ ${d.apoios || 0}</span></li>`).join("") : `<li class="vazio">Nenhuma demanda em aberto.</li>`;
+
+    // linha do tempo: cada demanda registrada + a última mudança de situação de cada uma
+    const COR = { registrada: "#3F6B75", encaminhada: "#C6A15B", andamento: "#C6A15B", resolvida: "#2E8B57" };
+    const TXT = { registrada: "Registrada", encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+    const ev = [];
+    ds.forEach(d => {
+      ev.push({ quando: d.criada_em, tipo: "registrada", d });
+      if (d.situacao && d.situacao !== "aberta" && d.situacao_em) ev.push({ quando: d.situacao_em, tipo: d.situacao, d });
+    });
+    ev.sort((x, y) => new Date(y.quando) - new Date(x.quando));
+    $("#tempo").innerHTML = ev.length ? ev.map(e => `<li style="--c:${COR[e.tipo]}"><span class="quando">${data(e.quando)} · ${TXT[e.tipo]}</span>
+      <span class="o-que">${(CAT[e.d.categoria] || CAT.outros).icone} ${esc(e.d.titulo)}${onde(e.d)}</span>
+      ${e.tipo !== "registrada" && e.d.situacao_nota ? `<span class="nota">${esc(e.d.situacao_nota)}</span>` : ""}</li>`).join("") : `<li class="vazio" style="--c:transparent">Ainda não há nada na linha do tempo.</li>`;
+
+    $("#rodape").innerHTML = `Gerado em ${new Date().toLocaleDateString("pt-BR")} pelo Observatório Demanda Jovem · ${esc(URL_SITE)}${hash}<br>Todas as demandas são registradas pela própria comunidade, sem dados pessoais.`;
+
+    $("#compartilhar").onclick = () => {
+      const txt = `Veja o histórico de ${lugar} no Observatório Demanda Jovem: ${plural(ds.length, "demanda", "demandas")}, ${plural(resolvidas.length, "resolvida", "resolvidas")}. ${URL_SITE}bairro.html${location.search}`;
+      open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+    };
+  })();
+  </script>
+</body>
+</html>

@@ -82,7 +82,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   // sem animação para quem pediu "reduzir movimento" no aparelho (ou ?estatico na URL, usado nos prints)
   const SEM_ANIM = matchMedia("(prefers-reduced-motion: reduce)").matches || new URLSearchParams(location.search).has("estatico");
   if (new URLSearchParams(location.search).has("estatico")) document.body.classList.add("estatico");
-  const mapa = L.map("mapa-leaflet", { zoomControl: false, zoomAnimation: !SEM_ANIM, fadeAnimation: !SEM_ANIM, markerZoomAnimation: !SEM_ANIM, preferCanvas: true, renderer: L.canvas({ padding: .4, tolerance: 4 }), minZoom: 9, maxZoom: 17, zoomSnap: .25, wheelPxPerZoomLevel: 90 })
+  const mapa = L.map("mapa-leaflet", { zoomControl: false, zoomAnimation: !SEM_ANIM, fadeAnimation: !SEM_ANIM, markerZoomAnimation: !SEM_ANIM, preferCanvas: true, renderer: L.canvas({ padding: .4, tolerance: 4 }), minZoom: 8.5, maxZoom: 17, zoomSnap: .25, wheelPxPerZoomLevel: 90 })
     .setView([-20.3, -40.35], 10);
   window.__mapa = mapa; // ajuda a depurar pelo console
   L.control.zoom({ position: "topright", zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(mapa);
@@ -156,7 +156,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   }
 
   // Municípios
-  let contMun = {}, contBairro = {}, urgBairro = {}, temaBairro = {};
+  let contMun = {}, contBairro = {}, urgBairro = {}, temaBairro = {}, apoiosBairro = {};
   const camadaMun = L.geoJSON(window.GEO.municipios, {
     onEachFeature: (f, layer) => {
       const id = f.properties.id;
@@ -205,10 +205,10 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         layer.bindTooltip(() => {
           const n = contBairro[bid] || 0;
           const tema = temaBairro[bid] ? `Mais pedido: ${CAT[temaBairro[bid]]?.icone} ${esc(CAT[temaBairro[bid]]?.nome)}` : "Nenhuma demanda ainda";
-          return `<b>${esc(BAIRRO[bid].nome)}</b>${BAIRRO[bid].regiao ? `<i class="sub">área sem bairro oficial</i>` : ""}<span>${plural(n, "demanda", "demandas")}</span><em>${tema}</em>`;
+          return `<b>${esc(BAIRRO[bid].nome)}</b>${BAIRRO[bid].regiao ? `<i class="sub">área sem bairro oficial</i>` : ""}<span>${plural(n, "demanda", "demandas")}${apoiosBairro[bid] ? ` · ${plural(apoiosBairro[bid], "apoio", "apoios")}` : ""}</span><em>${tema}</em>`;
         }, { className: "cartao-mapa", sticky: true, direction: "top", offset: [0, -12] });
         layer.on({
-          click: e => { L.DomEvent.stopPropagation(e); abrirBairro(bid); },
+          click: e => { L.DomEvent.stopPropagation(e); abrirBairro(bid); resumoBairro(bid); },
           mouseover: () => { if (bid !== estado.bairro) { layer.setStyle({ weight: 2.5, color: "#C6A15B", opacity: 1, fillColor: "#E4D3AE", fillOpacity: .45 }); layer.bringToFront(); } },
           mouseout: () => pintarBairro(bid)
         });
@@ -302,27 +302,93 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   const camadaBolhas = L.layerGroup().addTo(mapa);
   function desenharBolhas() {
     camadaBolhas.clearLayers();
-    if (!estado.mun) return; // na visão geral, a contagem fica no nome de cada cidade
+    // Na visão geral também: cada bairro com demanda ganha uma bolinha com o ícone do tema mais pedido
+    // e o número, para a pessoa ver de cara onde estão as demandas.
+    const geral = !estado.mun;
+    if (geral) return bolhasGerais();
     Object.entries(contBairro).forEach(([id, n]) => {
-      const b = BAIRRO[id]; if (!b || b.mun !== estado.mun) return;
-      const u = urgBairro[id], tam = Math.round(22 + Math.sqrt(n) * 8);
+      const b = BAIRRO[id]; if (!b || (!geral && b.mun !== estado.mun)) return;
+      const u = urgBairro[id], tam = geral ? Math.round(24 + Math.sqrt(n) * 5) : Math.round(22 + Math.sqrt(n) * 8);
+      const ic = geral ? (CAT[temaBairro[id]] || CAT.outros).icone : "";
       const icone = L.divIcon({
         className: "bolha-icone", iconSize: [tam, tam],
-        html: `<span class="bolha ${u === 1 ? "clara" : ""} ${u === 4 ? "pulsa" : ""} ${id === estado.novaBairro ? "nova" : ""}" style="--c:${URG[u].cor}">${n > 1 ? n : ""}</span>`
+        html: `<span class="bolha ${geral ? "com-icone" : ""} ${u === 1 ? "clara" : ""} ${u === 4 ? "pulsa" : ""} ${id === estado.novaBairro ? "nova" : ""}" style="--c:${URG[u].cor}">${geral ? `<i aria-hidden="true">${ic}</i>${n > 1 ? `<b>${n}</b>` : ""}` : n > 1 ? n : ""}</span>`
       });
       L.marker(b.centro, { icon: icone, title: `${b.nome}: ${plural(n, "demanda", "demandas")}`, riseOnHover: true })
-        .on("click", () => abrirBairro(id)).addTo(camadaBolhas);
+        .on("click", () => { abrirBairro(id); resumoBairro(id); }).addTo(camadaBolhas);
     });
   }
+
+  // Visão geral: bairros muito próximos na tela viram uma bolinha só, com a soma.
+  // Tocar numa bolinha de grupo aproxima o mapa; numa de bairro, abre o bairro.
+  function bolhasGerais() {
+    const grupos = [];
+    Object.entries(contBairro).filter(([id]) => BAIRRO[id]).sort((a, b) => b[1] - a[1]).forEach(([id, n]) => {
+      const p = mapa.latLngToLayerPoint(BAIRRO[id].centro);
+      const g = grupos.find(g => g.p.distanceTo(p) < 34);
+      if (g) { g.ids.push(id); g.n += n; } else grupos.push({ p, ids: [id], n });
+    });
+    grupos.forEach(g => {
+      const temas = {}; let u = 0;
+      g.ids.forEach(id => { u = Math.max(u, urgBairro[id] || 1); temas[temaBairro[id]] = (temas[temaBairro[id]] || 0) + contBairro[id]; });
+      const tema = Object.entries(temas).sort((a, b) => b[1] - a[1])[0][0];
+      const sozinho = g.ids.length === 1, tam = Math.round(26 + Math.sqrt(g.n) * 5);
+      const centro = sozinho ? BAIRRO[g.ids[0]].centro
+        : L.latLngBounds(g.ids.map(id => BAIRRO[id].centro)).getCenter();
+      const nova = g.ids.includes(estado.novaBairro);
+      const icone = L.divIcon({
+        className: "bolha-icone", iconSize: [tam, tam],
+        html: `<span class="bolha com-icone ${u === 4 ? "pulsa" : ""} ${nova ? "nova" : ""}" style="--c:${URG[u].cor}"><i aria-hidden="true">${(CAT[tema] || CAT.outros).icone}</i>${g.n > 1 ? `<b>${g.n}</b>` : ""}</span>`
+      });
+      const nomes = g.ids.map(id => BAIRRO[id].nome);
+      L.marker(centro, { icon: icone, title: `${nomes.slice(0, 3).join(", ")}${nomes.length > 3 ? "…" : ""}: ${plural(g.n, "demanda", "demandas")}`, riseOnHover: true })
+        .on("click", () => {
+          if (sozinho) { abrirBairro(g.ids[0]); resumoBairro(g.ids[0]); return; }
+          const muns = new Set(g.ids.map(id => BAIRRO[id].mun));
+          if (muns.size === 1) abrirMun([...muns][0]);
+          else voarPara(L.latLngBounds(g.ids.flatMap(id => [BAIRRO[id].layer.getBounds().getSouthWest(), BAIRRO[id].layer.getBounds().getNorthEast()])), 13);
+        }).addTo(camadaBolhas);
+    });
+  }
+  mapa.on("zoomend", () => { if (!estado.mun) desenharBolhas(); });
+
+  // Cartão do bairro no próprio mapa: resumo + "Ver demandas" e "Registrar aqui"
+  const cartaoBairro = L.popup({ className: "cartao-bairro", closeButton: true, autoPan: false, offset: [0, -6], maxWidth: 260 });
+  function resumoBairro(id) {
+    const b = BAIRRO[id]; if (!b) return;
+    b.layer.closeTooltip();
+    const n = contBairro[id] || 0, ap = apoiosBairro[id] || 0, t = CAT[temaBairro[id]];
+    cartaoBairro.setLatLng(b.centro).setContent(`
+      <p class="cb-onde">${esc(MUN[b.mun].nome)}</p>
+      <h4>${esc(b.nome)}</h4>
+      <p class="cb-num">${n ? `<b>${plural(n, "demanda", "demandas")}</b>${ap ? ` · ${plural(ap, "apoio", "apoios")}` : ""}` : "Nenhuma demanda ainda"}</p>
+      ${t ? `<p class="cb-tema">Mais pedido: ${t.icone} ${esc(t.nome)}</p>` : ""}
+      <div class="cb-botoes">
+        ${n ? `<button type="button" class="btn btn-escuro btn-pequeno" data-cb="ver">Ver ${n === 1 ? "a demanda" : "demandas"}</button>` : ""}
+        <button type="button" class="btn ${n ? "btn-contorno-escuro" : "btn-ouro"} btn-pequeno" data-cb="registrar">${n ? "Registrar aqui" : "Seja a primeira pessoa"}</button>
+      </div>`);
+    // espera o mapa terminar de voar até o bairro para abrir o cartão no lugar certo
+    const abrir = () => { if (estado.bairro === id) cartaoBairro.openOn(mapa); };
+    if (document.hidden || SEM_ANIM) abrir(); else { mapa.once("moveend", abrir); setTimeout(abrir, 1500); }
+  }
+  // (o Leaflet não deixa o clique do cartão subir até o mapa, então os botões são ligados aqui)
+  mapa.on("popupopen", e => {
+    if (e.popup !== cartaoBairro) return;
+    e.popup.getElement().querySelectorAll("[data-cb]").forEach(b => b.onclick = () => {
+      mapa.closePopup(cartaoBairro);
+      if (b.dataset.cb === "ver") verDemandas(); else abrirForm();
+    });
+  });
 
   function desenharMapa() {
     const lista = filtradas();
     contMun = contarPor(lista, "mun");
     contBairro = contarPor(lista, "bairro");
-    urgBairro = {}; temaBairro = {};
+    urgBairro = {}; temaBairro = {}; apoiosBairro = {};
     const temasPorBairro = {};
     lista.forEach(d => {
       urgBairro[d.bairro] = Math.max(urgBairro[d.bairro] || 0, d.urgencia);
+      apoiosBairro[d.bairro] = (apoiosBairro[d.bairro] || 0) + (d.apoios || 0);
       (temasPorBairro[d.bairro] ||= {})[d.categoria] = (temasPorBairro[d.bairro][d.categoria] || 0) + 1;
     });
     Object.entries(temasPorBairro).forEach(([b, t]) => temaBairro[b] = Object.entries(t).sort((x, y) => y[1] - x[1])[0][0]);
@@ -338,10 +404,11 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
 
   // Espaço que a gaveta ocupa (para o zoom não esconder o lugar atrás dela)
   function padDireita() {
-    return innerWidth > 900 ? [470, 110] : [20, 170];
+    // no computador, a largura real do painel + folga; no celular o painel fica embaixo do mapa
+    return innerWidth > 900 ? [($("#gaveta")?.offsetWidth || 430) + 40, 110] : [20, 170];
   }
   function voarPara(bounds, maxZoom) {
-    const opcoes = { paddingTopLeft: innerWidth > 900 ? [40, 130] : [20, 140], paddingBottomRight: padDireita(), maxZoom };
+    const opcoes = { paddingTopLeft: innerWidth > 900 ? [40, 150] : [20, 165], paddingBottomRight: padDireita(), maxZoom };
     // animação suave; se a aba estiver em segundo plano (sem animação), pula direto
     if (document.hidden || SEM_ANIM) mapa.fitBounds(bounds, { ...opcoes, animate: false });
     else {
@@ -664,6 +731,8 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
 
     // Cartaz com QR Code do lugar aberto
     $("#btn-cartaz").href = `cartaz.html${estado.bairro ? `?b=${estado.bairro}` : estado.mun ? `?m=${estado.mun}` : ""}`;
+    $("#btn-historico").hidden = !estado.mun;
+    $("#btn-historico").href = `bairro.html${estado.bairro ? `?b=${estado.bairro}` : `?m=${estado.mun}`}`;
 
     // Bairro aberto: lugares conhecidos dentro dele e bairros vizinhos (ajudam a se localizar)
     const perto = $("#g-perto");
@@ -917,7 +986,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     $("#hp-trilho").setAttribute("aria-valuemax", meta); $("#hp-trilho").setAttribute("aria-valuenow", d.length);
     // As 3 mais recentes, para quem chega ver que tem gente participando
     const ult = [...d].sort((a, b) => new Date(b.criada_em) - new Date(a.criada_em)).slice(0, 3);
-    if (ult.length) $("#hp-ultimas").innerHTML = ult.map(x => {
+    $("#hp-ultimas").innerHTML = !ult.length ? `<li class="hp-vazia">A primeira pode ser a sua.</li>` : ult.map(x => {
       const c = CAT[x.categoria] || CAT.outros;
       return `<li><button data-hero-demanda="${esc(x.id)}"><span class="hpu-ic" aria-hidden="true">${c.icone}</span><span class="hpu-txt"><b>${esc(x.titulo)}</b><small>${esc(BAIRRO[x.bairro]?.nome || "")} · ${tempo(x.criada_em)}</small></span></button></li>`;
     }).join("");
@@ -930,7 +999,25 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         (res ? ` <b>${res}</b> já ${res === 1 ? "foi resolvida" : "foram resolvidas"}.` : "");
   }
 
+  // Filtro por tema em cima do mapa: tocar num tema acende só os bairros com esse problema
+  function desenharTemasMapa() {
+    const cont = contarPor(estado.demandas.filter(d => d.situacao !== "resolvida"), "categoria");
+    const temas = Object.keys(cont).filter(c => CAT[c]).sort((a, b) => cont[b] - cont[a]);
+    const el = $("#temas-mapa");
+    el.hidden = temas.length < 2;
+    el.innerHTML = `<button type="button" data-tema-mapa="" aria-pressed="${!estado.cat}">Todos</button>` +
+      temas.map(c => `<button type="button" data-tema-mapa="${c}" aria-pressed="${estado.cat === c}" title="${esc(CAT[c].nome)}"><span aria-hidden="true">${CAT[c].icone}</span> ${esc(CAT[c].nome.startsWith("Meio") ? "Meio ambiente" : CAT[c].nome.split(" ")[0])}</button>`).join("");
+  }
+  $("#temas-mapa").addEventListener("click", e => {
+    const b = e.target.closest("[data-tema-mapa]"); if (!b) return;
+    estado.cat = b.dataset.temaMapa && estado.cat !== b.dataset.temaMapa ? b.dataset.temaMapa : null;
+    mapa.closePopup();
+    atualizar();
+    if (estado.cat) toast(`Mostrando só ${CAT[estado.cat].icone} ${CAT[estado.cat].nome}.`);
+  });
+
   function atualizar() {
+    desenharTemasMapa();
     desenharMascara(); desenharMapa(); desenharTrilha(); desenharGaveta(); atualizarRotulos();
     const hash = estado.bairro ? `#b=${estado.bairro}` : estado.mun ? `#m=${estado.mun}` : "#mapa";
     history.replaceState(null, "", location.pathname + location.search + hash);
@@ -1319,6 +1406,35 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   else if (h.startsWith("#b=") && BAIRRO[h.slice(3)]) abrirBairro(h.slice(3));
   else if (h.startsWith("#m=") && MUN[h.slice(3)]) abrirMun(h.slice(3));
   else atualizar();
+
+  // Ao vivo: a cada 20 segundos (só com a aba aberta na tela) busca o que mudou.
+  // Demanda nova faz a bolinha do bairro pousar e aparece um aviso; apoios e situação atualizam sozinhos.
+  {
+    let buscando = false;
+    const assinatura = d => `${d.apoios || 0}|${d.urgencia}|${d.situacao || ""}|${d.situacao_nota || ""}`;
+    async function aoVivo() {
+      if (document.hidden || buscando || $("#form-dialog")?.open) return;
+      buscando = true;
+      try {
+        const novas = (await window.Banco.listar()).map(migrar).filter(limpa);
+        const antes = new Map(estado.demandas.map(d => [d.id, d]));
+        const chegaram = novas.filter(d => !antes.has(d.id));
+        const mudou = chegaram.length || novas.length !== antes.size || novas.some(d => assinatura(d) !== assinatura(antes.get(d.id) || {}));
+        if (!mudou) return;
+        estado.demandas = novas;
+        if (chegaram.length) {
+          const d = chegaram[0];
+          estado.novaBairro = d.bairro;
+          setTimeout(() => { if (estado.novaBairro === d.bairro) { estado.novaBairro = null; desenharBolhas(); } }, 6000);
+          if (!window.Banco.minha(d.id)) toast(`📍 Nova demanda em ${BAIRRO[d.bairro]?.nome || "um bairro"}: ${d.titulo}`);
+        }
+        atualizar(); contadores(); desenharMinhas();
+      } catch { /* sem internet: tenta de novo na próxima */ }
+      finally { buscando = false; }
+    }
+    setInterval(aoVivo, 20000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) aoVivo(); });
+  }
 
   // App no celular: guarda o site para abrir rápido e com internet fraca (sw.js)
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
