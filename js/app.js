@@ -748,8 +748,13 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
 
   // "Quem resolve isso?" no painel do lugar: um expansor discreto embaixo de "O que mais pedem"
   function conteudoPainelQR(cats) {
-    const tema = cats.includes(estado.qrTema) ? estado.qrTema : estado.cat && cats.includes(estado.cat) ? estado.cat : cats[0];
-    return `<div class="qr-conteudo"><div class="qr-abas" role="group" aria-label="Escolha o tema">${cats.map(c => `<button type="button" data-qr-tema="${c}" aria-pressed="${c === tema}">${CAT[c]?.icone || ""} ${esc((CAT[c]?.nome || c).split(" e ")[0])}</button>`).join("")}</div>
+    // Primeiro os temas pedidos neste lugar; depois todos os outros, para ninguém ficar sem resposta
+    const outros = Object.keys(CAT).filter(c => !cats.includes(c));
+    const todos = cats.concat(outros);
+    const tema = todos.includes(estado.qrTema) ? estado.qrTema : estado.cat && todos.includes(estado.cat) ? estado.cat : cats[0];
+    const aba = c => `<button type="button" data-qr-tema="${c}" aria-pressed="${c === tema}">${CAT[c]?.icone || ""} ${esc((CAT[c]?.nome || c).split(" e ")[0])}</button>`;
+    return `<div class="qr-conteudo"><div class="qr-abas" role="group" aria-label="Escolha o tema"><span class="qr-abas-rot">Pedidos aqui</span>${cats.map(aba).join("")}</div>
+      ${outros.length ? `<div class="qr-abas qr-abas-outros" role="group" aria-label="Outros temas"><span class="qr-abas-rot">Outros temas</span>${outros.map(aba).join("")}</div>` : ""}
       ${quemResolve(tema)}</div>`;
   }
   function painelQuemResolve(cats) {
@@ -839,7 +844,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         <span class="ic">${CAT[c]?.icone || "•"}</span><span class="nome">${esc(CAT[c]?.nome || c)}</span><b>${n}</b>
         <span class="trilho"><i style="width:${n / max * 100}%"></i></span></button>`).join("")
       + (temas.length > 4 ? `<button class="mais-temas" id="mais-temas">${estado.todosTemas ? "Mostrar menos" : `Ver todos os ${temas.length} temas`}</button>` : "")
-      + painelQuemResolve(mostrar.map(([c]) => c)) : "";
+      + painelQuemResolve(temas.map(([c]) => c)) : "";
 
     // Filtro ativo
     const partes = [estado.cat && `${CAT[estado.cat].icone} ${CAT[estado.cat].nome}`, estado.urg && `urgência ${URG[estado.urg].nome.toLowerCase()}`].filter(Boolean);
