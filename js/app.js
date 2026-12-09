@@ -109,6 +109,16 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   // endereço usado nos links de compartilhar e no QR Code dos cartazes
   const URL_SITE = window.CONFIG.urlPublica || location.href.split("#")[0].split("?")[0].replace(/index\.html$/, "");
 
+  // Links de bairro com prévia no WhatsApp (b/cidade/bairro/): só quando o robô do GitHub já publicou essas páginas
+  let CAMINHOS = null;
+  const caminhoDe = id => {
+    if (!window.CONFIG.paginasBairro || !window.Previas) return null;
+    CAMINHOS ||= window.Previas.caminhos(window.GEO);
+    return CAMINHOS[id] || null;
+  };
+  const linkBairro = id => caminhoDe(id) ? `${URL_SITE}b/${caminhoDe(id)}/` : `${URL_SITE}#b=${id}`;
+  const linkDemanda = d => caminhoDe(d.bairro) ? `${URL_SITE}b/${caminhoDe(d.bairro)}/#d=${d.id}` : `${URL_SITE}#d=${d.id}`;
+
   // Compartilhar: no celular abre a lista do aparelho (WhatsApp, Instagram…); no computador, o WhatsApp Web
   async function compartilhar(texto, link) {
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
@@ -986,7 +996,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     if (env) {
       const d = estado.demandas.find(x => x.id === env.dataset.compartilhar); if (!d) return;
       const ap = d.apoios || 0;
-      return compartilhar(`Apoie esta demanda em ${BAIRRO[d.bairro]?.nome}, ${MUN[d.mun]?.nome}: "${d.titulo}". ${ap ? `${plural(ap, "pessoa já apoiou", "pessoas já apoiaram")}.` : "Seja a primeira pessoa a apoiar."}`, `${URL_SITE}#d=${d.id}`);
+      return compartilhar(`Apoie esta demanda em ${BAIRRO[d.bairro]?.nome}, ${MUN[d.mun]?.nome}: "${d.titulo}". ${ap ? `${plural(ap, "pessoa já apoiou", "pessoas já apoiaram")}.` : "Seja a primeira pessoa a apoiar."}`, linkDemanda(d));
     }
     const st = e.target.closest("[data-stories]");
     if (st) {
@@ -1001,7 +1011,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         const r = await window.Stories.compartilhar({
           kicker: "O que falta em", lugar, numeros,
           demandas: abertas.map(d => ({ icone: (CAT[d.categoria] || CAT.outros).icone, titulo: d.titulo, apoios: d.apoios || 0 })),
-          link: `${URL_SITE}${estado.bairro ? `#b=${estado.bairro}` : estado.mun ? `#m=${estado.mun}` : ""}`,
+          link: estado.bairro ? linkBairro(estado.bairro) : `${URL_SITE}${estado.mun ? `#m=${estado.mun}` : ""}`,
           arquivo: `demanda-jovem-${semAcento(lugar).replace(/[^a-z0-9]+/g, "-")}.png`
         });
         if (r === "baixado") toast("Imagem baixada! Poste nos Stories e marque @demandajovem.");
@@ -1011,20 +1021,10 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     }
     if (e.target.closest("[data-chamar]")) {
       const nome = BAIRRO[estado.bairro].nome, ap = noEscopo(estado.demandas).reduce((s, d) => s + (d.apoios || 0), 0);
-      return compartilhar(`Bora ajudar ${nome} a bater a meta de ${META_BAIRRO} apoios no Observatório Demanda Jovem? Já são ${ap}. Veja o que falta no bairro e apoie:`, `${URL_SITE}#b=${estado.bairro}`);
+      return compartilhar(`Bora ajudar ${nome} a bater a meta de ${META_BAIRRO} apoios no Observatório Demanda Jovem? Já são ${ap}. Veja o que falta no bairro e apoie:`, linkBairro(estado.bairro));
     }
     const den = e.target.closest("[data-denunciar]");
-    if (den) {
-      if (!confirm("Denunciar esta demanda?\n\nUse para ofensa, dado pessoal, spam ou algo falso. Com 3 denúncias ela sai do ar até alguém revisar.")) return;
-      den.disabled = true;
-      try {
-        const saiu = await window.Banco.denunciar(den.dataset.denunciar);
-        if (saiu) estado.demandas = estado.demandas.filter(x => x.id !== den.dataset.denunciar);
-        contadores(); atualizar();
-        toast(saiu ? "Obrigado. Essa demanda saiu do ar até ser revisada." : "Denúncia recebida. Obrigado por cuidar do mapa.");
-      } catch (err) { toast(err?.amigavel || "Não deu para denunciar agora. Tente de novo."); den.disabled = false; }
-      return;
-    }
+    if (den) { abrirDenuncia(den.dataset.denunciar); return; }
     const bt = e.target.closest("[data-apoiar]");
     if (bt) {
       const id = bt.dataset.apoiar, tirar = window.Banco.jaApoiei(id);
@@ -1257,7 +1257,8 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     toast(`Tema trocado para ${CAT[form.categoria].nome}.`);
     sugerir(); validar();
   });
-  $("#f-parecidas").addEventListener("click", async e => {
+  // "Apoiar esta" no formulário (parecidas pelo texto ou "já pediram perto"): apoia, fecha e mostra o card
+  const apoiarDoForm = async e => {
     const b = e.target.closest("[data-apoiar-parecida]"); if (!b) return;
     const id = b.dataset.apoiarParecida, d = estado.demandas.find(x => x.id === id);
     b.disabled = true;
@@ -1275,7 +1276,9 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
       setTimeout(() => { if (estado.novaId === id) estado.novaId = null; }, 6000);
       toast("Apoio registrado! Juntos a gente pesa mais.");
     } catch (err) { toast(err?.amigavel || "Não deu para apoiar agora. Tente de novo."); b.disabled = false; }
-  });
+  };
+  $("#f-parecidas").addEventListener("click", apoiarDoForm);
+  $("#perto-lista").addEventListener("click", apoiarDoForm);
 
   function passoValido(p) {
     if (p === 1) return fMun.value && fBairro.value;
@@ -1295,26 +1298,60 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     $("#falta").textContent = falta.length && checagem.ok ? `Para continuar, falta ${falta.join(" e ")}.` : "";
   }
 
+  // Já pediram isso aqui perto? Mesmo tema, no bairro escolhido ou nos vizinhos, ainda não resolvido
+  function pedidosPerto(bairro, cat) {
+    if (!bairro || !cat || !BAIRRO[bairro]) return [];
+    const viz = new Set(vizinhosDe(bairro));
+    return estado.demandas
+      .filter(d => d.categoria === cat && !d.exemplo && d.situacao !== "resolvida" && (d.bairro === bairro || viz.has(d.bairro)))
+      .sort((a, b) => (b.bairro === bairro) - (a.bairro === bairro) || (b.apoios || 0) - (a.apoios || 0))
+      .slice(0, 3);
+  }
+  function desenharPerto(lista) {
+    const b = fBairro.value, nome = BAIRRO[b]?.nome || "seu bairro", cat = CAT[form.categoria];
+    const aqui = lista.filter(d => d.bairro === b).length;
+    $("#perto-titulo").textContent = aqui ? `Já pediram isso em ${nome}` : "Já pediram isso aqui perto";
+    $("#perto-sub").innerHTML = `${lista.length === 1 ? "Tem uma demanda aberta" : `Tem ${lista.length} demandas abertas`} de <b>${cat.icone} ${esc(cat.nome)}</b> ${aqui === lista.length ? "no bairro" : aqui ? "no bairro e nos vizinhos" : "em bairros vizinhos"}. Apoiar o que já existe junta força: chega mais rápido aos ${META} apoios e vai para a prefeitura.`;
+    $("#perto-lista").innerHTML = lista.map(d => {
+      const ja = window.Banco.jaApoiei(d.id), ap = d.apoios || 0;
+      return `<li class="perto-item">
+        <div class="perto-topo"><b>${esc(d.titulo)}</b>${seloEtapa(d)}</div>
+        <small>${d.bairro === b ? "📍 Neste bairro" : `📍 ${esc(BAIRRO[d.bairro]?.nome || "")} <i>· vizinho</i>`} · ${tempo(d.criada_em)}</small>
+        <div class="perto-meta" role="img" aria-label="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
+        <div class="perto-rodape"><span><b>${ap}</b> de ${META} apoios</span>
+          ${ja ? `<em>✓ Você já apoia</em>` : `<button type="button" class="btn-mini btn-mini-ouro" data-apoiar-parecida="${esc(d.id)}">✋ Apoiar esta</button>`}</div>
+      </li>`;
+    }).join("");
+  }
+
   function irPara(p) {
+    // indo escrever (passo 3) com bairro e tema escolhidos: antes mostra o que já pediram perto (uma vez por bairro+tema)
+    if (p === 3) {
+      const chave = `${fBairro.value}|${form.categoria}`;
+      const perto = form.pertoVisto === chave ? [] : pedidosPerto(fBairro.value, form.categoria);
+      if (perto.length) { form.pertoVisto = chave; desenharPerto(perto); p = 6; }
+    }
     form.passo = p;
     document.querySelectorAll(".passo").forEach(el => el.hidden = +el.dataset.passo !== p);
-    // Registro rápido: são 3 passos. "Detalhes" (passo 4) é opcional.
-    $("#barra-progresso").style.width = `${Math.min(p, 3) / 3 * 100}%`;
+    // Registro rápido: são 3 passos. "Detalhes" (passo 4) é opcional. O 6 ("já pediram perto") fica entre o 2 e o 3.
+    $("#barra-progresso").style.width = `${(p === 6 ? 2.5 : Math.min(p, 3)) / 3 * 100}%`;
     $("#modal-rodape").hidden = p === 5;
     $("#btn-anterior").style.visibility = p === 1 ? "hidden" : "visible";
-    $("#btn-proximo").textContent = p >= 3 ? "Publicar demanda" : "Continuar";
+    $("#btn-proximo").textContent = p === 6 ? "É diferente, registrar nova" : p >= 3 ? "Publicar demanda" : "Continuar";
+    $("#btn-proximo").classList.toggle("btn-contorno-escuro", p === 6);
+    $("#btn-proximo").classList.toggle("btn-escuro", p !== 6);
     $("#btn-detalhes").hidden = p !== 3;
-    $("#passo-n").textContent = p <= 3 ? `Passo ${p} de 3` : p === 4 ? "Detalhes (opcional)" : "Pronto!";
+    $("#passo-n").textContent = p === 6 ? "Antes de escrever" : p <= 3 ? `Passo ${p} de 3` : p === 4 ? "Detalhes (opcional)" : "Pronto!";
     moderar(); validar();
     if (p === 3) sugerir();
-    const foco = document.querySelector(`.passo[data-passo="${p}"] select, .passo[data-passo="${p}"] input, .passo[data-passo="${p}"] button`);
+    const foco = document.querySelector(`.passo[data-passo="${p}"] [tabindex="-1"], .passo[data-passo="${p}"] select, .passo[data-passo="${p}"] input, .passo[data-passo="${p}"] button`);
     foco?.focus({ preventScroll: true });
     $("#form-demanda").scrollTop = 0;
   }
 
   function abrirForm(cat) {
     $("#form-demanda").reset();
-    form.categoria = null;
+    form.categoria = null; form.pertoVisto = null;
     document.querySelectorAll(".cat-op, #f-desde .chip").forEach(x => x.setAttribute("aria-checked", "false"));
     // veio de um tema da capa: o tema já fica escolhido
     if (typeof cat === "string" && CAT[cat]) {
@@ -1329,11 +1366,12 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     preencherBairros(estado.mun, estado.bairro);
     irPara(estado.bairro ? (form.categoria ? 3 : 2) : 1);
     dlg.showModal();
+    window.Robo.preparar($("#f-robo"));
   }
   document.querySelectorAll("[data-abrir-form]").forEach(b => b.addEventListener("click", () => abrirForm()));
   $("#btn-fechar").onclick = () => dlg.close();
   dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
-  $("#btn-anterior").onclick = () => irPara(Math.max(1, form.passo - 1));
+  $("#btn-anterior").onclick = () => irPara(form.passo === 6 ? 2 : Math.max(1, form.passo - 1));
   $("#btn-detalhes").onclick = () => { if (passoValido(3)) irPara(4); else toast("Escreva o título e escolha a urgência primeiro."); };
 
   // "Usar onde estou agora": acha o bairro pelo GPS (a localização não é guardada)
@@ -1388,6 +1426,40 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     setTimeout(() => card.classList.remove("festa-meta"), 2600);
   }
 
+  /* ---------- Denunciar: escolhe o motivo, vai para a moderação ---------- */
+  const dlgDen = $("#denuncia-dialog"), formDen = $("#form-denuncia");
+  let denId = null;
+  function abrirDenuncia(id) {
+    const d = estado.demandas.find(x => x.id === id); if (!d) return;
+    denId = id;
+    formDen.reset();
+    $("#den-qual").textContent = `“${d.titulo}” · ${BAIRRO[d.bairro]?.nome || ""}`;
+    $("#den-enviar").disabled = true; $("#den-falta").textContent = "";
+    dlgDen.showModal();
+    window.Robo.preparar($("#den-robo"));
+  }
+  formDen.addEventListener("change", () => { $("#den-enviar").disabled = !formDen.motivo.value; });
+  dlgDen.addEventListener("click", e => { if (e.target === dlgDen || e.target.closest("[data-den-fechar]")) dlgDen.close(); });
+  formDen.addEventListener("submit", async e => {
+    e.preventDefault();
+    const motivo = formDen.motivo.value; if (!motivo || !denId) return;
+    const detalhe = $("#den-detalhe").value.trim(), bt = $("#den-enviar");
+    bt.disabled = true; bt.textContent = "Enviando…"; $("#den-falta").textContent = "";
+    try {
+      const robo = await window.Robo.token($("#den-robo"));
+      if (window.Robo.ligado && !robo) throw { amigavel: "Falta a verificação de segurança. Espere um instante e tente de novo." };
+      const saiu = await window.Banco.denunciar(denId, { motivo, detalhe }, robo);
+      if (saiu) estado.demandas = estado.demandas.filter(x => x.id !== denId);
+      dlgDen.close();
+      contadores(); atualizar();
+      toast(saiu ? "Obrigado. Essa demanda saiu do ar até a equipe revisar." : "Denúncia recebida. A equipe vai revisar. Obrigado por cuidar do mapa.");
+    } catch (err) {
+      $("#den-falta").textContent = err?.amigavel || "Não deu para denunciar agora. Tente de novo.";
+      bt.disabled = false;
+    }
+    bt.textContent = "Enviar denúncia";
+  });
+
   /* ---------- "Como funciona": da meta à resposta ---------- */
   const dlgComo = $("#como-dialog");
   function abrirComo() { dlgComo.showModal(); }
@@ -1399,12 +1471,15 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   let ultima = null;
   $("#btn-proximo").onclick = async () => {
     if (!passoValido(form.passo)) return;
+    if (form.passo === 6) return irPara(3);  // "É diferente, registrar nova"
     if (form.passo < 3) return irPara(form.passo === 1 && form.categoria ? 3 : form.passo + 1);
     moderar();
     if (!checagem.ok) return validar();
     if (!window.Moderacao.podeEnviar()) return toast("Você já enviou várias demandas agora. Espere uns minutos e tente de novo.");
     $("#btn-proximo").disabled = true;
     try {
+      const robo = await window.Robo.token($("#f-robo"));
+      if (window.Robo.ligado && !robo) throw { amigavel: "Falta a verificação de segurança. Espere um instante e tente de novo." };
       const afetados = [...document.querySelectorAll('#f-afetados .chip[aria-pressed="true"]')].map(b => b.textContent).join(", ");
       ultima = await window.Banco.salvar({
         mun: fMun.value, bairro: fBairro.value, categoria: form.categoria,
@@ -1412,7 +1487,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         desde: $('#f-desde .chip[aria-checked="true"]')?.textContent || "", afetados,
         referencia: $("#f-referencia").value.trim(), sugestao: $("#f-sugestao").value.trim(),
         perfil: $("#f-perfil").value
-      });
+      }, robo);
       window.Moderacao.registrarEnvio();
       estado.demandas.push(ultima);
       desenharMinhas();
@@ -1434,7 +1509,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   $("#btn-ver-mapa").onclick = () => { dlg.close(); if (ultima) abrirBairro(ultima.bairro); $("#mapa").scrollIntoView({ behavior: "smooth" }); };
   $("#btn-compartilhar").onclick = () => compartilhar(
     ultima ? `Registrei uma demanda em ${BAIRRO[ultima.bairro].nome}: "${ultima.titulo}". Apoie também no Observatório Demanda Jovem!` : "Observatório Demanda Jovem: o que falta no seu bairro?",
-    ultima ? `${URL_SITE}#d=${ultima.id}` : URL_SITE);
+    ultima ? linkDemanda(ultima) : URL_SITE);
 
   /* ---------- Dados abertos (CSV) ---------- */
   $("#btn-exportar").onclick = () => {

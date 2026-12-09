@@ -63,8 +63,17 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
       localStorage.setItem(CHAVE, JSON.stringify(dados));
       return d;
     },
-    async denunciar() { return false; },  // no modo local não há para quem denunciar
-    async temDenuncia() { return false; },
+    // modo local (só para testes): guarda a denúncia aqui mesmo e esconde com 3
+    async denunciar(id, extra = {}) {
+      const dados = await this.listar(), d = dados.find(x => x.id === id);
+      if (!d) return false;
+      d.denuncias = (d.denuncias || 0) + 1;
+      (d.motivos ||= []).push({ motivo: extra.motivo || "outro", detalhe: extra.detalhe || "" });
+      const saiu = d.denuncias >= 3;
+      localStorage.setItem(CHAVE, JSON.stringify(saiu ? dados.filter(x => x.id !== id) : dados));
+      return saiu;
+    },
+    async temDenuncia() { return true; },
     async limparExemplos() {
       const dados = (await this.listar()).filter(d => !d.exemplo);
       localStorage.setItem(CHAVE, JSON.stringify(dados));
@@ -98,7 +107,9 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
     palavrao: "O texto tem palavrão ou ofensa. Conte o problema sem xingar.",
     dado_pessoal: "Parece que tem telefone, e-mail, CPF ou outro dado pessoal no texto. Apague: aqui tudo é público.",
     repetido: "Tem letras repetidas demais no texto.",
-    nao_encontrada: "Essa demanda não está mais disponível."
+    nao_encontrada: "Essa demanda não está mais disponível.",
+    motivo_invalido: "Escolha um motivo para a denúncia.",
+    verificacao_humana: "Não deu para confirmar que você é uma pessoa. Recarregue a página e tente de novo."
   };
   async function falha(r, padrao) {
     let txt = "";
@@ -131,6 +142,17 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
       if (!r.ok) throw await falha(r, padrao);
       return r.json();
     },
+    // Com a proteção contra robôs ligada (config.js → turnstile), registrar e denunciar passam
+    // pela função "protecao" do Supabase, que confere o Turnstile antes de gravar.
+    async _protegido(nome, corpo, robo, padrao) {
+      if (!window.Robo?.ligado) return this._rpc(nome, corpo, padrao);
+      const fn = window.CONFIG.turnstile.funcao || "protecao";
+      const r = await fetch(window.CONFIG.supabase.url.replace(/\/$/, "") + "/functions/v1/" + fn, {
+        method: "POST", headers: this._h(), body: JSON.stringify({ acao: nome, args: corpo, token: robo || "" })
+      });
+      if (!r.ok) throw await falha(r, padrao);
+      return r.json();
+    },
     async listar() {
       const pedir = () => fetch(this._u(`demandas?select=${CAMPOS}${EXTRAS[nivelExtras]}&order=criada_em.desc&limit=5000`), { headers: this._h() });
       let r = await pedir();
@@ -147,10 +169,18 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
         return r.ok ? ((await r.json())[0] || {}) : {};
       } catch { return {}; }
     },
-    salvar(d) { return this._rpc("registrar", { d, aparelho: aparelho() }, "Falha ao salvar"); },
+    salvar(d, robo) { return this._protegido("registrar", { d, aparelho: aparelho() }, robo, "Falha ao salvar"); },
     async apoiar(id) { const apoios = await this._rpc("apoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao apoiar"); return { ...(await this._urgencia(id)), apoios }; },
     async desapoiar(id) { const apoios = await this._rpc("desapoiar", { demanda_id: id, aparelho: aparelho() }, "Falha ao tirar apoio"); return { ...(await this._urgencia(id)), apoios }; },
-    denunciar(id) { return this._rpc("denunciar", { demanda_id: id, aparelho: aparelho() }, "Falha ao denunciar"); },
+    // Denúncia com motivo (banco com docs/supabase-v7.sql). Banco antigo: cai para a denúncia simples.
+    async denunciar(id, extra = {}, robo) {
+      const corpo = { demanda_id: id, aparelho: aparelho(), motivo: extra.motivo || "outro", detalhe: extra.detalhe || "" };
+      try { return await this._protegido("denunciar", corpo, robo, "Falha ao denunciar"); }
+      catch (e) {
+        if (window.Robo?.ligado || e.amigavel || !String(e.message).includes("Falha")) throw e;
+        return this._rpc("denunciar", { demanda_id: id, aparelho: corpo.aparelho }, "Falha ao denunciar");
+      }
+    },
     // O botão "Denunciar" só aparece se o banco já tem a função (docs/supabase-v2.sql).
     // Teste sem gravar nada: um aparelho inválido é recusado pela função, se ela existir.
     async temDenuncia() {
@@ -198,8 +228,8 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
   window.Banco = {
     listar: () => motor.listar(),
     // Guarda os ids das demandas registradas neste aparelho: só quem escreveu vê como a urgência foi calculada
-    async salvar(d) {
-      const nova = await motor.salvar(d);
+    async salvar(d, robo) {
+      const nova = await motor.salvar(d, robo);
       if (nova?.id) { minhas.add(nova.id); localStorage.setItem(CHAVE_MINHAS, JSON.stringify([...minhas])); }
       return nova;
     },
@@ -218,10 +248,10 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
       return r;
     },
     jaApoiei: id => meusApoios.has(id),
-    // Denunciar: o banco esconde a demanda depois de 3 denúncias de aparelhos diferentes
-    async denunciar(id) {
+    // Denunciar (com motivo): o banco esconde a demanda depois de N denúncias de aparelhos diferentes (começa em 3)
+    async denunciar(id, extra, robo) {
       if (minhasDenuncias.has(id)) return false;
-      const r = await motor.denunciar(id);
+      const r = await motor.denunciar(id, extra, robo);
       minhasDenuncias.add(id); localStorage.setItem(CHAVE_DENUNCIAS, JSON.stringify([...minhasDenuncias]));
       return r;
     },

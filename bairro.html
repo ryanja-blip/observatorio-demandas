@@ -89,9 +89,10 @@
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261209b"></script>
-  <script src="js/moderacao.js?v=20261209b"></script>
-  <script src="js/armazenamento.js?v=20261209b"></script>
+  <script src="js/config.js?v=20261209c"></script>
+  <script src="js/moderacao.js?v=20261209c"></script>
+  <script src="js/previas.js?v=20261209c"></script>
+  <script src="js/armazenamento.js?v=20261209c"></script>
   <script>
   (async function () {
     const C = window.CONFIG, $ = s => document.querySelector(s);
@@ -163,7 +164,10 @@
     $("#rodape").innerHTML = `Gerado em ${new Date().toLocaleDateString("pt-BR")} pelo Observatório Demanda Jovem · ${esc(URL_SITE)}${hash}<br>Todas as demandas são registradas pela própria comunidade, sem dados pessoais.`;
 
     $("#compartilhar").onclick = () => {
-      const txt = `Veja o histórico de ${lugar} no Observatório Demanda Jovem: ${plural(ds.length, "demanda", "demandas")}, ${plural(resolvidas.length, "resolvida", "resolvidas")}. ${URL_SITE}bairro.html${location.search}`;
+      // bairro com página de prévia (robô do GitHub): o link mostra imagem e números no WhatsApp
+      const cam = b && C.paginasBairro && window.Previas ? window.Previas.caminhos(window.GEO)[b] : null;
+      const link = cam ? `${URL_SITE}b/${cam}/#historico` : `${URL_SITE}bairro.html${location.search}`;
+      const txt = `Veja o histórico de ${lugar} no Observatório Demanda Jovem: ${plural(ds.length, "demanda", "demandas")}, ${plural(resolvidas.length, "resolvida", "resolvidas")}. ${link}`;
       open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
     };
   })();

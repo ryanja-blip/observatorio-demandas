@@ -55,6 +55,17 @@
     .acoes { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
     .acoes a { font-size: .85rem; color: var(--petroleo); }
     .vazio { text-align: center; color: var(--cinza); padding: 2rem; }
+    .denuncias { background: #FFF4F6; border: 1px solid #F3C9D3; border-radius: 12px; padding: .7rem .8rem; display: grid; gap: .45rem; }
+    .denuncias h4 { margin: 0; font-size: .85rem; color: #A3123A; }
+    .motivos { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .motivos span { background: #fff; border-radius: 999px; padding: .2rem .65rem; font-size: .8rem; font-weight: 700; color: #7a2338; border: 1px solid #F3C9D3; }
+    .denuncias ul { margin: 0; padding-left: 1.1rem; font-size: .85rem; line-height: 1.4; }
+    .denuncias small { color: var(--cinza); }
+    .den-botoes { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .btn-manter { background: #2E7D4F; }
+    .btn-esconder { background: #A3123A; }
+    .ajuste { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; font-size: .85rem; margin: -.4rem 0 1rem; color: var(--cinza); }
+    .ajuste select { width: auto; padding: .3rem .5rem; }
     @media (max-width: 600px) { .campos { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -87,6 +98,12 @@
         </div>
         <input type="search" id="busca" placeholder="Buscar no título, texto ou bairro" aria-label="Buscar">
       </div>
+      <p class="ajuste" id="ajuste" hidden>
+        <label for="ajuste-n" style="display:inline;font-weight:700;color:var(--mata)">Esconder sozinha com</label>
+        <select id="ajuste-n"></select>
+        <span>denúncias de pessoas diferentes, até a revisão.</span>
+        <span id="ajuste-ok" role="status"></span>
+      </p>
       <p class="nota" id="resumo"></p>
       <div id="lista"></div>
     </section>
@@ -94,7 +111,7 @@
 
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261209b"></script>
+  <script src="js/config.js?v=20261209c"></script>
   <script>
   (function () {
     const C = window.CONFIG, BASE = C.supabase.url.replace(/\/$/, ""), CHAVE = C.supabase.chave;
@@ -113,7 +130,8 @@
     const PASSE = "dj_mod_passe";
     let passe = JSON.parse(sessionStorage.getItem(PASSE) || "null");
     if (passe && passe.vence < Date.now()) passe = null;
-    let demandas = [], filtro = "atencao";
+    let demandas = [], filtro = "atencao", denuncias = {};
+    const MOTIVO = { ofensa: "Ofensa", dado_pessoal: "Dado pessoal", propaganda: "Propaganda / política partidária", duplicada: "Repetida", outro: "Outro" };
 
     const ERROS = {
       "Invalid login credentials": "E-mail ou senha errados.",
@@ -165,8 +183,42 @@
 
     async function carregar() {
       $("#lista").innerHTML = `<p class="vazio">Carregando…</p>`;
-      try { demandas = await rpc("mod_listar"); desenhar(); }
-      catch (err) { $("#lista").innerHTML = `<p class="vazio erro">${esc(err.message)}</p>`; }
+      try { demandas = await rpc("mod_listar"); }
+      catch (err) { $("#lista").innerHTML = `<p class="vazio erro">${esc(err.message)}</p>`; return; }
+      // motivos das denúncias e ajuste de "esconder sozinha" (só depois do docs/supabase-v7.sql)
+      denuncias = {};
+      try {
+        (await rpc("mod_denuncias")).forEach(x => (denuncias[x.demanda_id] ||= []).push(x));
+        const aj = await rpc("mod_ajustes");
+        mostrarAjuste(aj);
+      } catch { $("#ajuste").hidden = true; }
+      desenhar();
+    }
+    function mostrarAjuste(aj) {
+      const n = String(aj?.denuncias_para_esconder ?? "3");
+      $("#ajuste-n").innerHTML = ["0", "2", "3", "4", "5", "7", "10"].map(v => `<option value="${v}" ${v === n ? "selected" : ""}>${v === "0" ? "nunca (só a equipe esconde)" : v}</option>`).join("");
+      $("#ajuste").hidden = false;
+    }
+    $("#ajuste-n").addEventListener("change", async e => {
+      $("#ajuste-ok").textContent = "Salvando…";
+      try { mostrarAjuste(await rpc("mod_ajustes", { chave: "denuncias_para_esconder", valor: e.target.value })); $("#ajuste-ok").textContent = "✓ Salvo"; }
+      catch (err) { $("#ajuste-ok").textContent = err.message; }
+    });
+    function caixaDenuncias(d) {
+      const lista = denuncias[d.id] || [];
+      if (!lista.length && !d.denuncias) return "";
+      const cont = {};
+      lista.forEach(x => cont[x.motivo] = (cont[x.motivo] || 0) + 1);
+      const coment = lista.filter(x => x.detalhe);
+      return `<div class="denuncias">
+        <h4>🚩 ${d.denuncias || lista.length} ${(d.denuncias || lista.length) === 1 ? "denúncia" : "denúncias"} para revisar</h4>
+        ${lista.length ? `<div class="motivos">${Object.entries(cont).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span>${esc(MOTIVO[m] || m)} · ${n}</span>`).join("")}</div>` : `<p class="nota">Denúncias antigas, sem motivo anotado.</p>`}
+        ${coment.length ? `<ul>${coment.slice(0, 8).map(x => `<li>“${esc(x.detalhe)}” <small>${new Date(x.quando).toLocaleDateString("pt-BR")}</small></li>`).join("")}</ul>` : ""}
+        <div class="den-botoes">
+          <button class="btn btn-manter" data-revisar="manter" title="Volta ao ar, zera as denúncias e não some mais por denúncia">✓ Manter no ar</button>
+          <button class="btn btn-esconder" data-revisar="esconder" title="Sai do site; dá para devolver depois">Esconder</button>
+        </div>
+      </div>`;
     }
 
     const FILTROS = {
@@ -196,6 +248,7 @@
             ${d.oculta ? `<span class="alerta">Escondida do site</span>` : ""}
           </div>
           <h3>${esc(d.titulo)}</h3>
+          ${caixaDenuncias(d)}
           ${d.descricao ? `<p class="texto">${esc(d.descricao)}</p>` : ""}
           ${[d.desde && `Há quanto tempo: ${d.desde}`, d.afetados && `Quem é afetado: ${d.afetados}`, d.referencia && `Referência: ${d.referencia}`, d.sugestao && `Solução sugerida: ${d.sugestao}`, d.perfil && `Quem registrou: ${d.perfil}`].filter(Boolean).map(t => `<p class="nota">${esc(t)}</p>`).join("")}
           <div class="campos">
@@ -229,6 +282,20 @@
     $("#busca").addEventListener("input", desenhar);
 
     $("#lista").addEventListener("click", async e => {
+      const rev = e.target.closest("[data-revisar]");
+      if (rev) {
+        const art = rev.closest("[data-id]"), id = art.dataset.id;
+        rev.disabled = true; art.querySelector("[data-status]").textContent = "Salvando…";
+        try {
+          const nova = await rpc("mod_revisar_denuncias", { demanda_id: id, manter: rev.dataset.revisar === "manter" });
+          demandas = demandas.map(d => d.id === id ? nova : d); delete denuncias[id];
+          desenhar();
+        } catch (err) {
+          art.querySelector("[data-status]").textContent = err.message.includes("supabase-v5") ? "Rode o docs/supabase-v7.sql no Supabase para usar este botão." : err.message;
+          rev.disabled = false;
+        }
+        return;
+      }
       const btn = e.target.closest("[data-salvar]"); if (!btn) return;
       const art = btn.closest("[data-id]"), id = art.dataset.id, f = n => art.querySelector(`[name=${n}]`);
       const mudancas = {

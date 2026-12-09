@@ -13,10 +13,16 @@
   <meta property="og:description" content="Mapa aberto das demandas dos bairros da Grande Vitória. Registre em 30 segundos e apoie o que seus vizinhos já pediram.">
   <meta property="og:url" content="https://ryanja-blip.github.io/observatorio-demandas/">
   <meta property="og:image" content="https://ryanja-blip.github.io/observatorio-demandas/img/compartilhar.png">
+  <meta property="og:image:secure_url" content="https://ryanja-blip.github.io/observatorio-demandas/img/compartilhar.png">
+  <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="O que falta no seu bairro? Observatório Demanda Jovem, Grande Vitória">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="O que falta no seu bairro? · Observatório Demanda Jovem">
+  <meta name="twitter:description" content="Mapa aberto das demandas dos bairros da Grande Vitória. Registre em 30 segundos e apoie o que seus vizinhos já pediram.">
+  <meta name="twitter:image" content="https://ryanja-blip.github.io/observatorio-demandas/img/compartilhar.png">
+  <meta name="twitter:image:alt" content="O que falta no seu bairro? Observatório Demanda Jovem, Grande Vitória">
   <meta name="theme-color" content="#123C44">
   <link rel="icon" href="img/logo.jpg" type="image/jpeg">
   <link rel="canonical" href="https://ryanja-blip.github.io/observatorio-demandas/">
@@ -35,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/estilo.css?v=20261209b">
+  <link rel="stylesheet" href="css/estilo.css?v=20261209c">
 </head>
 <body>
   <a class="pular" href="#mapa">Pular para o mapa</a>
@@ -263,6 +269,19 @@
         <div class="grade-categorias" id="f-categorias" role="radiogroup" aria-label="Tema da demanda"></div>
       </fieldset>
 
+      <!-- Antes de escrever: já pediram isso aqui perto? (mesmo tema, mesmo bairro ou vizinhos) -->
+      <div class="passo passo-perto" data-passo="6" hidden>
+        <div class="perto-cabeca">
+          <span class="perto-ic" aria-hidden="true">👀</span>
+          <div>
+            <h3 id="perto-titulo" tabindex="-1">Já pediram isso aqui perto</h3>
+            <p id="perto-sub">Apoiar o que já existe junta força: a demanda chega mais rápido à meta e vai para a prefeitura.</p>
+          </div>
+        </div>
+        <ul class="perto-lista" id="perto-lista" aria-labelledby="perto-titulo"></ul>
+        <p class="perto-nota">Se o seu problema for outro, toque em <b>É diferente, registrar nova</b>.</p>
+      </div>
+
       <fieldset class="passo" data-passo="3" hidden>
         <legend>Conta pra gente</legend>
         <label>Título curto
@@ -336,12 +355,45 @@
         </div>
       </div>
 
+      <div class="robo" id="f-robo" data-acao="registrar"></div>
       <p class="falta" id="falta" aria-live="polite"></p>
       <footer class="modal-rodape" id="modal-rodape">
         <button type="button" class="btn btn-contorno-escuro" id="btn-anterior">Voltar</button>
         <button type="button" class="btn btn-contorno-escuro" id="btn-detalhes" hidden>+ Detalhes</button>
         <button type="button" class="btn btn-escuro" id="btn-proximo">Continuar</button>
       </footer>
+    </form>
+  </dialog>
+
+  <!-- ===== Denunciar: com motivo, vai para a moderação ===== -->
+  <dialog id="denuncia-dialog" class="modal modal-denuncia" aria-labelledby="den-titulo">
+    <form id="form-denuncia" method="dialog" novalidate>
+      <div class="den-cabeca">
+        <span class="den-ic" aria-hidden="true">🚩</span>
+        <div>
+          <h2 id="den-titulo" tabindex="-1" autofocus>Denunciar esta demanda</h2>
+          <p class="den-qual" id="den-qual"></p>
+        </div>
+        <button type="button" class="fechar" data-den-fechar aria-label="Fechar">×</button>
+      </div>
+      <fieldset class="den-motivos">
+        <legend>O que tem de errado?</legend>
+        <label class="den-op"><input type="radio" name="motivo" value="ofensa"><span><b>Ofensa ou xingamento</b><small>Ataca uma pessoa ou um grupo</small></span></label>
+        <label class="den-op"><input type="radio" name="motivo" value="dado_pessoal"><span><b>Tem dado pessoal</b><small>Nome, telefone, endereço ou foto de alguém</small></span></label>
+        <label class="den-op"><input type="radio" name="motivo" value="propaganda"><span><b>Propaganda ou política partidária</b><small>Vende algo, pede voto ou faz campanha</small></span></label>
+        <label class="den-op"><input type="radio" name="motivo" value="duplicada"><span><b>Repetida</b><small>Já existe outra igual no mesmo lugar</small></span></label>
+        <label class="den-op"><input type="radio" name="motivo" value="outro"><span><b>Outro motivo</b><small>Falsa, fora da Grande Vitória, sem sentido…</small></span></label>
+      </fieldset>
+      <label class="den-detalhe"><span>Quer explicar? <small>(opcional, só a moderação lê)</small></span>
+        <textarea id="den-detalhe" maxlength="300" rows="2" placeholder="Ex.: é igual à demanda da praça, registrada ontem"></textarea>
+      </label>
+      <p class="den-como">🛡️ Sua denúncia é anônima. A equipe revisa e decide se a demanda fica ou sai. Com várias denúncias de pessoas diferentes, ela sai do ar sozinha até a revisão.</p>
+      <div class="robo" id="den-robo" data-acao="denunciar"></div>
+      <p class="falta" id="den-falta" aria-live="polite"></p>
+      <div class="den-acoes">
+        <button type="button" class="btn btn-contorno-escuro" data-den-fechar>Cancelar</button>
+        <button type="submit" class="btn btn-escuro" id="den-enviar" disabled>Enviar denúncia</button>
+      </div>
     </form>
   </dialog>
 
@@ -370,13 +422,15 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261209b"></script>
-  <script src="js/moderacao.js?v=20261209b"></script>
-  <script src="js/sugestoes.js?v=20261209b"></script>
-  <script src="js/stories.js?v=20261209b"></script>
-  <script src="js/quem-resolve.js?v=20261209b"></script>
-  <script src="js/armazenamento.js?v=20261209b"></script>
-  <script src="js/lugares.js?v=20261209b"></script>
-  <script src="js/app.js?v=20261209b"></script>
+  <script src="js/config.js?v=20261209c"></script>
+  <script src="js/moderacao.js?v=20261209c"></script>
+  <script src="js/sugestoes.js?v=20261209c"></script>
+  <script src="js/stories.js?v=20261209c"></script>
+  <script src="js/quem-resolve.js?v=20261209c"></script>
+  <script src="js/previas.js?v=20261209c"></script>
+  <script src="js/robo.js?v=20261209c"></script>
+  <script src="js/armazenamento.js?v=20261209c"></script>
+  <script src="js/lugares.js?v=20261209c"></script>
+  <script src="js/app.js?v=20261209c"></script>
 </body>
 </html>

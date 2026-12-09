@@ -127,3 +127,19 @@ Para ligar (uma vez só, **depois** do `supabase-v5.sql`):
 Antes de rodar o v6 o site continua funcionando: as demandas aparecem como "Registrada" ou "Meta batida", calculadas pelos apoios.
 
 Se um dia mudar a meta de 50 apoios em `js/config.js` (`metaApoios`), mude também o número 50 dentro da função `privado.anotar_meta` no `supabase-v6.sql` e rode de novo.
+
+## Denúncia com motivo e revisão na moderação (atualização 7)
+
+- O botão **Denunciar** de cada demanda agora abre uma janelinha com o motivo (ofensa, dado pessoal, propaganda ou política partidária, repetida, outro) e um comentário opcional. A denúncia é anônima.
+- O público só consegue **enviar** denúncia, pela função `denunciar`. Ninguém lê a tabela de denúncias com a chave pública: ela fica no esquema `privado`, com RLS ligado e sem nenhuma regra de leitura.
+- Limites contra abuso: 1 denúncia por demanda em cada aparelho e no máximo 20 por dia em cada aparelho.
+- **Esconder sozinha:** com 3 denúncias de aparelhos diferentes, a demanda sai do ar até a moderação revisar. O número dá para mudar no topo do `moderar.html` (2, 3, 4, 5, 7, 10 ou "nunca").
+- No `moderar.html`, cada demanda denunciada mostra os motivos e comentários e dois botões: **Manter no ar** (volta ao ar, zera as denúncias e protege a demanda) e **Esconder**.
+
+Para ligar (depois do `supabase-v6.sql`):
+
+1. **SQL Editor → New query**: cole todo o [`supabase-v7.sql`](supabase-v7.sql) e clique **Run**.
+
+Antes de rodar o v7 o site continua funcionando: a denúncia é enviada do jeito antigo (sem o motivo).
+
+A proteção contra robôs (Cloudflare Turnstile) está explicada em [PROTECAO_ROBOS.md](PROTECAO_ROBOS.md). Ela começa **desligada**.

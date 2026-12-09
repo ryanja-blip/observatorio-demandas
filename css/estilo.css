@@ -958,3 +958,63 @@ details.qr > summary:hover { border-color: var(--aco); }
   .como-cabeca { padding: 1.4rem 1.2rem 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .confete-card { display: none; } }
+
+/* =====================================================================
+   Dez/2026 · rodada 2: "já pediram perto", denúncia com motivo
+   ===================================================================== */
+/* Antes de escrever: o que já pediram perto (mesmo tema) */
+.passo-perto { animation: entra .3s var(--suave); }
+.perto-cabeca { display: grid; grid-template-columns: 52px 1fr; gap: .8rem; align-items: start; margin-bottom: .9rem; }
+.perto-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; font-size: 1.6rem; background: var(--ouro-claro); box-shadow: inset 0 0 0 2px rgba(198, 161, 91, .45); }
+.perto-cabeca h3 { margin: 0 0 .25rem; font-size: 1.45rem; line-height: 1.1; color: var(--petroleo); }
+.perto-cabeca p { margin: 0; font-size: .9rem; line-height: 1.45; color: #4a5860; }
+.perto-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.perto-item { background: #fff; border-radius: 16px; padding: .75rem .85rem .7rem; box-shadow: var(--sombra-leve); border: 1px solid var(--areia); }
+.perto-topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .5rem; }
+.perto-topo b { font-family: var(--fonte-titulo); font-size: 1.02rem; line-height: 1.2; color: var(--mata); flex: 1 1 14rem; }
+.perto-topo .tag { font-size: .66rem; }
+.perto-item small { display: block; margin-top: .2rem; font-size: .76rem; color: var(--texto-2); }
+.perto-item small i { font-style: normal; color: var(--aco); font-weight: 700; }
+.perto-meta { height: 7px; border-radius: 99px; background: var(--creme); margin: .55rem 0 .45rem; overflow: hidden; }
+.perto-meta i { display: block; height: 100%; min-width: 7px; border-radius: inherit; background: linear-gradient(90deg, var(--aco), var(--ouro)); }
+.perto-rodape { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .8rem; color: var(--texto-2); }
+.perto-rodape b { color: var(--petroleo); font-size: .95rem; }
+.perto-rodape em { font-style: normal; font-weight: 700; color: var(--aco); }
+.btn-mini-ouro { background: var(--ouro); border-color: var(--ouro); color: var(--mata); min-height: 40px; padding: 0 1rem; font-size: .85rem; }
+.btn-mini-ouro:hover { filter: brightness(1.05); }
+.perto-nota { margin: .8rem 0 0; font-size: .82rem; color: var(--texto-2); text-align: center; }
+
+/* Denunciar com motivo */
+.modal-denuncia { width: min(480px, 94vw); }
+.modal-denuncia form { padding: 1.3rem 1.4rem 1.3rem; display: grid; gap: .85rem; }
+.den-cabeca { display: grid; grid-template-columns: 44px 1fr auto; gap: .75rem; align-items: start; }
+.den-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 1.3rem; background: #FBE3E9; }
+.den-cabeca h2 { margin: 0; font-size: 1.35rem; line-height: 1.1; color: var(--petroleo); }
+.den-qual { margin: .2rem 0 0; font-size: .84rem; color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.den-motivos { border: 0; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.den-motivos legend { font-family: var(--fonte); font-size: .9rem; font-weight: 700; color: var(--petroleo); margin-bottom: .4rem; padding: 0; letter-spacing: 0; }
+.den-op { display: grid; grid-template-columns: 22px 1fr; gap: .6rem; align-items: center; padding: .6rem .75rem; border-radius: 14px; background: #fff; border: 1.5px solid var(--areia); cursor: pointer; transition: border-color .15s, background .15s; }
+.den-op:hover { border-color: var(--nevoa); }
+.den-op:has(input:checked) { border-color: var(--petroleo); background: #EEF5F6; }
+.den-op input { width: 20px; height: 20px; margin: 0; accent-color: var(--petroleo); }
+.den-op b { display: block; font-size: .92rem; color: var(--mata); }
+.den-op small { display: block; font-size: .76rem; color: var(--texto-2); line-height: 1.3; }
+.den-detalhe { display: grid; gap: .3rem; font-size: .86rem; font-weight: 700; color: var(--petroleo); }
+.den-detalhe small { font-weight: 500; color: var(--texto-2); }
+.den-detalhe textarea { font: 16px var(--fonte); border: 1.5px solid var(--areia); border-radius: 12px; padding: .55rem .7rem; resize: vertical; background: #fff; color: var(--grafite); }
+.den-detalhe textarea:focus { outline: 2px solid var(--petroleo); outline-offset: 1px; }
+.den-como { margin: 0; font-size: .8rem; line-height: 1.45; color: #4a5860; background: #fff; border-radius: 12px; padding: .6rem .75rem; }
+.den-acoes { display: flex; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; }
+.modal-denuncia .falta { margin: 0; min-height: 0; }
+.robo:empty { display: none; }
+.robo { display: flex; justify-content: center; margin: .2rem 0; }
+@media (max-width: 480px) {
+  .perto-cabeca { grid-template-columns: 40px 1fr; gap: .65rem; }
+  .perto-ic { width: 40px; height: 40px; font-size: 1.25rem; border-radius: 12px; }
+  .perto-cabeca h3 { font-size: 1.25rem; }
+  .perto-cabeca p { font-size: .85rem; }
+  .den-op { padding: .5rem .65rem; }
+  .modal-denuncia form { padding: 1.1rem 1.1rem 1.1rem; gap: .7rem; }
+}
+#perto-titulo:focus { outline: none; }
+#den-titulo:focus { outline: none; }

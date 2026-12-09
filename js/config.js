@@ -32,6 +32,15 @@ window.CONFIG = {
   // ex.: "demandajovem" para https://demandajovem.goatcounter.com. Vazio = não conta nada.
   contagem: "",
 
+  // Proteção contra robôs (Cloudflare Turnstile) no registro e na denúncia. Vazio = desligada.
+  // Para ligar, siga docs/PROTECAO_ROBOS.md. A "chave do site" (site key) é pública e pode ficar aqui;
+  // a chave SECRETA nunca vem para este arquivo: ela fica só no Supabase.
+  turnstile: { chaveSite: "", funcao: "protecao" },
+
+  // Links de bairro com prévia bonita no WhatsApp (páginas em b/cidade/bairro/).
+  // Deixe false: o robô do GitHub (.github/workflows/site.yml) liga sozinho na cópia que ele publica.
+  paginasBairro: false,
+
   categorias: [
     { id: "educacao",     nome: "Educação",              icone: "📚" },
     { id: "saneamento",   nome: "Saneamento básico",     icone: "🚰" },

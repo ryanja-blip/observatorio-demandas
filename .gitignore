@@ -75,3 +75,6 @@ temp/
 
 # --- Configurações locais do Claude ---
 .claude/settings.local.json
+
+# --- Site montado pelo robô do GitHub (não vai para o Git) ---
+_site/
