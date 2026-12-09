@@ -1,0 +1,60 @@
+# =====================================================================
+# Robô que publica o site no GitHub Pages
+#  - a cada "publica" (push na main), 1x por dia de madrugada e quando
+#    você clicar em "Run workflow" (aba Actions);
+#  - antes de publicar, cria as páginas de bairro com prévia bonita no
+#    WhatsApp (ferramentas/previas/gerar.mjs), com os números do dia.
+# Para funcionar, o GitHub Pages precisa estar em "GitHub Actions":
+#   Settings → Pages → Build and deployment → Source: GitHub Actions
+# =====================================================================
+name: Publicar site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 9 * * *"   # todo dia às 06:17 (horário de Brasília)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Copiar o site
+        run: rsync -a --exclude .git --exclude .github --exclude node_modules --exclude prints --exclude _site ./ _site/
+
+      - name: Criar páginas e imagens dos bairros
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@1.49.1
+          node ferramentas/previas/gerar.mjs _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  publicar:
+    needs: montar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
