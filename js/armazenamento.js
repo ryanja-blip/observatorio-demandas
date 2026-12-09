@@ -111,7 +111,10 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
   const CAMPOS = "id,mun,bairro,categoria,urgencia,titulo,descricao,desde,afetados,referencia,sugestao,perfil,apoios,criada_em,exemplo";
   // colunas que só existem depois das atualizações do banco (v3: motivo da urgência; v5: situação).
   // Se o banco ainda não tem, o site tenta de novo com menos colunas e segue funcionando.
-  const EXTRAS = [",urgencia_motivo,situacao,situacao_nota,situacao_em", ",urgencia_motivo", ""];
+  // (v6: linha do tempo — meta batida, protocolo, envio, resposta, resolvida)
+  const EXTRAS = [
+    ",urgencia_motivo,situacao,situacao_nota,situacao_em,meta_em,orgao,protocolo,enviada_em,resposta,respondida_em,resolvida_em",
+    ",urgencia_motivo,situacao,situacao_nota,situacao_em", ",urgencia_motivo", ""];
   let nivelExtras = 0;
   let comMotivo = true;
   const Supabase = {
@@ -132,7 +135,7 @@ Total: ${tema[d.categoria] ? tema[d.categoria] * 2 : 2} pontos`, ...d, id: novoI
       const pedir = () => fetch(this._u(`demandas?select=${CAMPOS}${EXTRAS[nivelExtras]}&order=criada_em.desc&limit=5000`), { headers: this._h() });
       let r = await pedir();
       while (!r.ok && nivelExtras < EXTRAS.length - 1) { nivelExtras++; r = await pedir(); }
-      comMotivo = nivelExtras < 2;
+      comMotivo = nivelExtras < EXTRAS.length - 1;
       if (!r.ok) throw await falha(r, "Falha ao carregar demandas");
       return r.json();
     },

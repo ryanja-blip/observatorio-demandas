@@ -107,3 +107,23 @@ O site pode contar visitas com o [GoatCounter](https://www.goatcounter.com), que
 1. Crie uma conta em goatcounter.com. Ele pede um "código" (ex.: `demandajovem`), que vira `demandajovem.goatcounter.com`.
 2. Em `js/config.js`, coloque o código em `contagem: "demandajovem"`.
 3. Publique. As visitas aparecem no painel do GoatCounter, e o rodapé do site passa a avisar que conta visitas sem cookies.
+
+## Linha do tempo das demandas e página da equipe (atualização 6)
+
+Cada demanda passa por 5 etapas, que aparecem no card do site:
+
+**Registrada → Meta batida (50 apoios) → Enviada à prefeitura → Respondida → Resolvida**
+
+- As duas primeiras são automáticas: o site conta os apoios, e o banco anota sozinho a data em que a demanda chegou a 50 (coluna `meta_em`).
+- As outras a equipe marca na página **`equipe.html`** (ex.: `https://ryanja-blip.github.io/observatorio-demandas/equipe.html`): para onde foi enviada, número de protocolo, data do envio, resumo da resposta, data da resposta e data em que foi resolvida. A página também tem o botão **Copiar texto para a ouvidoria**, que monta o pedido pronto para colar no formulário da ouvidoria.
+- O site mostra quantos dias faltam do prazo da ouvidoria: 30 dias, prorrogáveis uma vez por mais 30 (Lei 13.460/2017, art. 16).
+- O público só **lê** essas informações. Quem grava é a função `equipe_atualizar`, que só funciona para quem entrou com e-mail e senha **e** está na lista `privado.moderadores` (a mesma do `moderar.html`).
+
+Para ligar (uma vez só, **depois** do `supabase-v5.sql`):
+
+1. **SQL Editor → New query**: cole todo o [`supabase-v6.sql`](supabase-v6.sql) e clique **Run**.
+2. Abra `equipe.html` e entre com o mesmo e-mail e senha do painel de moderação.
+
+Antes de rodar o v6 o site continua funcionando: as demandas aparecem como "Registrada" ou "Meta batida", calculadas pelos apoios.
+
+Se um dia mudar a meta de 50 apoios em `js/config.js` (`metaApoios`), mude também o número 50 dentro da função `privado.anotar_meta` no `supabase-v6.sql` e rode de novo.

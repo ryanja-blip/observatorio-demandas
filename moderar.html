@@ -61,6 +61,7 @@
 <body>
   <header>
     <h1>Moderação · Demanda Jovem</h1>
+    <a href="equipe.html">Linha do tempo (equipe)</a>
     <a href="./">Voltar ao site</a>
     <button type="button" id="sair" hidden>Sair</button>
   </header>
@@ -93,7 +94,7 @@
 
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261208b"></script>
+  <script src="js/config.js?v=20261209"></script>
   <script>
   (function () {
     const C = window.CONFIG, BASE = C.supabase.url.replace(/\/$/, ""), CHAVE = C.supabase.chave;
@@ -101,7 +102,7 @@
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const CAT = Object.fromEntries(C.categorias.map(c => [c.id, c]));
     const URG = Object.fromEntries(C.urgencias.map(u => [u.nivel, u.nome]));
-    const SIT = { aberta: "Aberta", encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+    const SIT = { aberta: "Aberta", encaminhada: "📨 Enviada ao poder público", respondida: "💬 Respondida", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
     // nomes de bairros e cidades
     const NOME = {};
     window.GEO.municipios.features.forEach(f => NOME[f.properties.id] = f.properties.nome);
@@ -171,7 +172,7 @@
     const FILTROS = {
       atencao: d => d.oculta || d.denuncias > 0,
       escondidas: d => d.oculta,
-      andamento: d => d.situacao === "encaminhada" || d.situacao === "andamento",
+      andamento: d => ["encaminhada", "respondida", "andamento"].includes(d.situacao),
       resolvidas: d => d.situacao === "resolvida",
       todas: () => true
     };

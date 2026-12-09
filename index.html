@@ -35,7 +35,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/estilo.css?v=20261208b">
+  <link rel="stylesheet" href="css/estilo.css?v=20261209">
 </head>
 <body>
   <a class="pular" href="#mapa">Pular para o mapa</a>
@@ -143,6 +143,7 @@
             </div>
           </div>
           <div class="filtro-ativo" id="filtro-ativo" hidden></div>
+          <div class="filtro-etapa" id="filtro-etapa" role="group" aria-label="Filtrar por etapa da linha do tempo" hidden></div>
           <ul class="cards" id="lista-demandas"></ul>
           <div class="g-links">
             <button class="link" type="button" data-stories>📸 Imagem para os Stories</button>
@@ -170,7 +171,7 @@
       <article class="caminho">
         <span class="caminho-ic" aria-hidden="true">📍</span>
         <h3>Registre o que falta</h3>
-        <p>Uma demanda bem contada vale mais que mil reclamações soltas. Sem cadastro e sem dado pessoal.</p>
+        <p>Uma demanda bem contada vale mais que mil reclamações soltas. Sem cadastro e sem dado pessoal. Com 50 apoios, ela vai para a prefeitura. <button class="link-claro" type="button" data-como>Como funciona?</button></p>
         <button class="btn btn-ouro" data-abrir-form>Registrar demanda</button>
       </article>
       <article class="caminho">
@@ -216,6 +217,7 @@
         <h3>Observatório</h3>
         <a href="#mapa">Mapa das demandas</a>
         <a href="#participe">Faça parte</a>
+        <button class="link-rodape" type="button" data-como>Como a meta vira ação</button>
         <a href="cartaz.html" target="_blank" rel="noopener">Cartaz com QR Code</a>
         <button class="link-rodape" type="button" data-abrir-form>Registrar demanda</button>
         <button class="link-rodape" type="button" data-instalar hidden>📲 Instalar no celular</button>
@@ -343,17 +345,38 @@
     </form>
   </dialog>
 
+  <!-- ===== Como funciona: da meta à resposta ===== -->
+  <dialog id="como-dialog" class="modal modal-como" aria-labelledby="como-titulo">
+    <div class="como-cabeca">
+      <p class="secao-kicker">Como funciona</p>
+      <h2 id="como-titulo">Seu apoio vira ação</h2>
+      <p>Com <b><span id="como-meta">50</span> apoios</b>, a Demanda Jovem leva a demanda à ouvidoria da prefeitura e publica a resposta aqui.</p>
+      <button type="button" class="fechar" id="como-fechar" aria-label="Fechar">×</button>
+    </div>
+    <ol class="como-passos">
+      <li><i aria-hidden="true">📝</i><div><b>Registrada</b><p>Alguém conta o que falta no bairro. Sem cadastro e sem dado pessoal.</p></div></li>
+      <li><i aria-hidden="true">✋</i><div><b>Apoiada</b><p>Vizinhos clicam em "Eu também!". A barra passa por 10, 25 e chega à meta de 50 apoios.</p></div></li>
+      <li><i aria-hidden="true">📨</i><div><b>Enviada</b><p>A equipe da Demanda Jovem registra a demanda na ouvidoria (da prefeitura ou do órgão responsável) e publica aqui o número de protocolo e a data.</p></div></li>
+      <li><i aria-hidden="true">⏱️</i><div><b>Prazo de resposta</b><p>A ouvidoria tem <b>30 dias</b> para responder, prorrogáveis <b>uma única vez</b> por mais 30, com justificativa. Isso é lei: Lei 13.460/2017, art. 16.</p></div></li>
+      <li><i aria-hidden="true">💬</i><div><b>Respondida</b><p>O resumo da resposta oficial aparece na linha do tempo da demanda, para todo mundo ver.</p></div></li>
+      <li><i aria-hidden="true">✅</i><div><b>Resolvida</b><p>A gente acompanha até o problema ser resolvido de verdade. Sem resposta? Cobramos e procuramos outros caminhos.</p></div></li>
+    </ol>
+    <p class="como-nota">⚖️ Sem partido: o observatório não diz em quem votar. Em cada demanda, o botão <b>🏛️ Quem resolve isso?</b> mostra quem é responsável e o que você mesmo pode fazer.</p>
+    <div class="como-acoes"><button type="button" class="btn btn-escuro" data-como-fechar>Entendi</button></div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261208b"></script>
-  <script src="js/moderacao.js?v=20261208b"></script>
-  <script src="js/sugestoes.js?v=20261208b"></script>
-  <script src="js/stories.js?v=20261208b"></script>
-  <script src="js/armazenamento.js?v=20261208b"></script>
-  <script src="js/lugares.js?v=20261208b"></script>
-  <script src="js/app.js?v=20261208b"></script>
+  <script src="js/config.js?v=20261209"></script>
+  <script src="js/moderacao.js?v=20261209"></script>
+  <script src="js/sugestoes.js?v=20261209"></script>
+  <script src="js/stories.js?v=20261209"></script>
+  <script src="js/quem-resolve.js?v=20261209"></script>
+  <script src="js/armazenamento.js?v=20261209"></script>
+  <script src="js/lugares.js?v=20261209"></script>
+  <script src="js/app.js?v=20261209"></script>
 </body>
 </html>

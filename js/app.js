@@ -14,7 +14,78 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   const CAT = Object.fromEntries(categorias.map(c => [c.id, c]));
   const URG = Object.fromEntries(urgencias.map(u => [u.nivel, u]));
   // situação marcada pela moderação ("aberta" não mostra nada)
-  const SITUACAO = { encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+  const SITUACAO = { encaminhada: "📨 Enviada ao poder público", respondida: "💬 Respondida pelo órgão", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+
+  /* ---------- Linha do tempo da demanda ----------
+     Registrada → Meta batida → Enviada → Respondida → Resolvida.
+     As duas primeiras o site calcula pelos apoios; as outras a equipe marca
+     em equipe.html (docs/supabase-v6.sql). Sem o v6 no banco, tudo continua
+     funcionando: as demandas ficam em "Registrada" ou "Meta batida". */
+  const ETAPAS = [
+    { id: "registrada", nome: "Registrada", curto: "Registro", icone: "📝" },
+    { id: "apoiada", nome: "Meta batida", curto: "Meta", icone: "🎯" },
+    { id: "enviada", nome: "Enviada à prefeitura", curto: "Envio", icone: "📨" },
+    { id: "respondida", nome: "Respondida", curto: "Resposta", icone: "💬" },
+    { id: "resolvida", nome: "Resolvida", curto: "Resolvida", icone: "✅" }
+  ];
+  const MARCOS = [10, 25, META];
+  function etapa(d) {
+    const s = d.situacao;
+    if (s === "resolvida") return 4;
+    if (s === "respondida" || s === "andamento") return 3;
+    if (s === "encaminhada") return 2;
+    return (d.apoios || 0) >= META || d.meta_em ? 1 : 0;
+  }
+  const dataCurta = iso => iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(/ de /g, " ").replace(".", "") : "";
+  // Selo do card conforme a etapa
+  function seloEtapa(d) {
+    const e = etapa(d);
+    if (e === 1) return `<span class="tag tag-etapa e1">🎯 Meta batida · vai para a prefeitura</span>`;
+    if (e === 2) return `<span class="tag tag-etapa e2">📨 Enviada${d.protocolo ? ` · protocolo ${esc(d.protocolo)}` : ""}</span>`;
+    if (e === 3) return `<span class="tag tag-etapa e3">${d.situacao === "andamento" ? "🔧 Em andamento" : "💬 Respondida"}</span>`;
+    if (e === 4) return `<span class="tag tag-etapa e4">✅ Resolvida</span>`;
+    return "";
+  }
+  // Trilha compacta (sempre no card): 5 bolinhas; o 1º trecho enche com os apoios
+  function trilhaEtapas(d) {
+    const e = etapa(d), ap = d.apoios || 0;
+    const enche = i => i < e ? 100 : i === 0 && e === 0 ? Math.min(100, ap / META * 100) : 0;
+    return `<ol class="etapas" aria-label="Etapa: ${ETAPAS[e].nome} (${e + 1} de 5)">${ETAPAS.map((t, i) =>
+      `<li class="${i < e ? "feita" : i === e ? "atual" : ""}" ${i === e ? 'aria-current="step"' : ""}><i class="et-bola" aria-hidden="true">${i < e ? "✓" : i === e ? t.icone : ""}</i><span>${t.curto}</span>${i < 4 ? `<b class="et-trecho" aria-hidden="true"><s style="width:${enche(i)}%"></s></b>` : ""}</li>`).join("")}</ol>`;
+  }
+  // Linha do tempo completa (card aberto): datas, protocolo, resposta
+  function linhaDoTempo(d) {
+    const e = etapa(d), META_TXT = `${META} apoios`;
+    const itens = [
+      { t: "Registrada", quando: d.criada_em, txt: "A demanda entrou no observatório." },
+      { t: "Meta batida", quando: d.meta_em, txt: e >= 1 ? `Chegou a ${META_TXT}. A Demanda Jovem leva ao órgão responsável.` : `Faltam ${Math.max(0, META - (d.apoios || 0))} apoios para chegar a ${META_TXT}.` },
+      { t: d.orgao ? `Enviada: ${d.orgao}` : "Enviada à prefeitura", quando: d.enviada_em, txt: e >= 2 ? `${d.protocolo ? `Protocolo nº <b>${esc(d.protocolo)}</b>. ` : ""}A ouvidoria tem 30 dias para responder, prorrogáveis uma vez.` : "A equipe envia à ouvidoria e publica o protocolo aqui." },
+      { t: d.situacao === "andamento" ? "Respondida · em andamento" : "Respondida", quando: d.respondida_em, txt: e >= 3 ? (d.resposta ? `“${esc(d.resposta)}”` : "O órgão respondeu.") : "A resposta oficial aparece aqui, resumida." },
+      { t: "Resolvida", quando: d.resolvida_em || (d.situacao === "resolvida" ? d.situacao_em : null), txt: e >= 4 ? "Problema resolvido. Valeu, comunidade!" : "Quando o problema for resolvido de verdade." }
+    ];
+    // prazo da ouvidoria: 30 dias depois do envio (Lei 13.460/2017, art. 16)
+    const prazo = e === 2 && d.enviada_em ? Math.ceil((new Date(d.enviada_em).getTime() + 30 * 864e5 - Date.now()) / 864e5) : null;
+    return `<div class="tempo-detalhe">
+      <h5>Linha do tempo</h5>
+      <ol>${itens.map((x, i) => `<li class="${i < e ? "feita" : i === e ? "atual" : "falta"}"><b>${x.t}</b>${x.quando && i <= e ? ` <time datetime="${esc(x.quando)}">${dataCurta(x.quando)}</time>` : ""}<p>${x.txt}</p></li>`).join("")}</ol>
+      ${prazo !== null ? `<p class="prazo ${prazo < 0 ? "vencido" : ""}">⏱️ ${prazo >= 0 ? `Prazo da ouvidoria: faltam <b>${plural(prazo, "dia", "dias")}</b> (pode ser prorrogado uma vez por mais 30).` : `O prazo de 30 dias passou há ${plural(-prazo, "dia", "dias")}. Se não houve prorrogação, a resposta está atrasada.`}</p>` : ""}
+      ${d.situacao_nota ? `<p class="tempo-nota">📌 ${esc(d.situacao_nota)}</p>` : ""}
+    </div>`;
+  }
+
+  /* ---------- "Quem resolve isso?" (js/quem-resolve.js) ---------- */
+  const QR = window.QUEM_RESOLVE || { TEMAS: {}, CAMINHOS: {}, NIVEL: {} };
+  function quemResolve(cat) {
+    const t = QR.TEMAS[cat] || QR.TEMAS.outros; if (!t) return "";
+    return `<div class="qr-caixa">
+      <p class="qr-kicker">Política sem mistério</p>
+      <ul class="qr-quem">${t.quem.map(q => `<li><span class="qr-nivel n-${q.nivel}">${esc(QR.NIVEL[q.nivel] || "")}</span><b>${esc(q.nome)}</b><small>${esc(q.oque)}</small></li>`).join("")}</ul>
+      ${t.depende ? `<p class="qr-depende">🤔 ${esc(t.depende)}</p>` : ""}
+      <p class="qr-sub">O que dá para fazer</p>
+      <div class="qr-caminhos">${t.caminhos.map(k => QR.CAMINHOS[k]).filter(Boolean).map(c => `<details class="qr-caminho"><summary>${c.icone} ${esc(c.nome)}</summary><p>${esc(c.texto)}</p></details>`).join("")}</div>
+      <p class="qr-dica">💡 <b>Dica:</b> ${esc(t.dica)}</p>
+    </div>`;
+  }
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const semAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -72,7 +143,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   const nBairros = id => Object.values(BAIRRO).filter(b => b.mun === id && !b.regiao).length;
 
   /* ---------- Estado ---------- */
-  const estado = { demandas: [], mun: null, bairro: null, cat: null, urg: null, ordem: "recentes", todosTemas: false, expandidos: new Set() };
+  const estado = { demandas: [], mun: null, bairro: null, cat: null, urg: null, ordem: "recentes", todosTemas: false, expandidos: new Set(), qrAbertos: new Set(), etapa: null, qrTema: null, qrPainel: false };
 
   const filtradas = () => estado.demandas.filter(d => (!estado.cat || d.categoria === estado.cat) && (!estado.urg || d.urgencia === estado.urg));
   const noEscopo = lista => lista.filter(d => (!estado.mun || d.mun === estado.mun) && (!estado.bairro || d.bairro === estado.bairro));
@@ -675,6 +746,20 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     return (vizinhosCache[id] = viz);
   }
 
+  // "Quem resolve isso?" no painel do lugar: um expansor discreto embaixo de "O que mais pedem"
+  function conteudoPainelQR(cats) {
+    const tema = cats.includes(estado.qrTema) ? estado.qrTema : estado.cat && cats.includes(estado.cat) ? estado.cat : cats[0];
+    return `<div class="qr-conteudo"><div class="qr-abas" role="group" aria-label="Escolha o tema">${cats.map(c => `<button type="button" data-qr-tema="${c}" aria-pressed="${c === tema}">${CAT[c]?.icone || ""} ${esc((CAT[c]?.nome || c).split(" e ")[0])}</button>`).join("")}</div>
+      ${quemResolve(tema)}</div>`;
+  }
+  function painelQuemResolve(cats) {
+    if (!cats.length) return "";
+    return `<details class="qr qr-painel" data-qr-painel data-cats="${cats.join(" ")}" ${estado.qrPainel ? "open" : ""}>
+      <summary><span aria-hidden="true">🏛️</span> Quem resolve isso? <small>Quem é responsável por esses temas e o que dá para fazer</small></summary>
+      ${estado.qrPainel ? conteudoPainelQR(cats) : ""}
+    </details>`;
+  }
+
   /* ---------- Gaveta ---------- */
   function desenharGaveta() {
     const total = noEscopo(estado.demandas);
@@ -753,7 +838,8 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
       <button class="tema" data-cat="${c}" aria-pressed="${estado.cat === c}">
         <span class="ic">${CAT[c]?.icone || "•"}</span><span class="nome">${esc(CAT[c]?.nome || c)}</span><b>${n}</b>
         <span class="trilho"><i style="width:${n / max * 100}%"></i></span></button>`).join("")
-      + (temas.length > 4 ? `<button class="mais-temas" id="mais-temas">${estado.todosTemas ? "Mostrar menos" : `Ver todos os ${temas.length} temas`}</button>` : "") : "";
+      + (temas.length > 4 ? `<button class="mais-temas" id="mais-temas">${estado.todosTemas ? "Mostrar menos" : `Ver todos os ${temas.length} temas`}</button>` : "")
+      + painelQuemResolve(mostrar.map(([c]) => c)) : "";
 
     // Filtro ativo
     const partes = [estado.cat && `${CAT[estado.cat].icone} ${CAT[estado.cat].nome}`, estado.urg && `urgência ${URG[estado.urg].nome.toLowerCase()}`].filter(Boolean);
@@ -786,7 +872,15 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     // sem demanda nenhuma, os botões de ordenar só atrapalham
     $(".ordem").hidden = total.length < 2 && !resolvidas && !minhas;
     const verRes = estado.ordem === "resolvidas", verMinhas = estado.ordem === "minhas";
-    const cartoes = verMinhas ? lista.filter(d => window.Banco.minha(d.id)) : lista.filter(d => (d.situacao === "resolvida") === verRes);
+    // Filtro por etapa da linha do tempo (fora da aba Resolvidas): chips com a contagem
+    const base = verMinhas ? lista.filter(d => window.Banco.minha(d.id)) : lista.filter(d => (d.situacao === "resolvida") === verRes);
+    const porEtapa = [0, 1, 2, 3].map(i => base.filter(d => etapa(d) === i).length);
+    if (verRes || (estado.etapa !== null && !porEtapa[estado.etapa])) estado.etapa = null;
+    const fe = $("#filtro-etapa");
+    fe.hidden = verRes || base.length < 2;
+    fe.innerHTML = `<span class="fe-rotulo">Etapa:</span><button type="button" data-etapa="" aria-pressed="${estado.etapa === null}">Todas <small>${base.length}</small></button>` +
+      [0, 1, 2, 3].filter(i => porEtapa[i] || i <= 1).map(i => `<button type="button" data-etapa="${i}" aria-pressed="${estado.etapa === i}" ${porEtapa[i] ? "" : "disabled"}><span aria-hidden="true">${ETAPAS[i].icone}</span> ${["Registradas", "Meta batida", "Enviadas", "Respondidas"][i]} <small>${porEtapa[i]}</small></button>`).join("");
+    const cartoes = estado.etapa === null ? base : base.filter(d => etapa(d) === estado.etapa);
     if (!cartoes.length) {
       ul.innerHTML = `<li class="vazio"><img class="logo" src="img/logo.jpg" width="52" height="52" alt=""><p>${verMinhas ? "Nenhuma demanda sua com esse filtro." : verRes ? "Nenhuma demanda resolvida com esse filtro." : lista.length ? "Todas as demandas daqui com esse filtro já foram resolvidas. Veja na aba Resolvidas." : total.length ? "Nenhuma demanda com esse filtro." : "Que tal acender a primeira luz deste lugar?"}</p></li>`;
       return;
@@ -795,28 +889,38 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
       const u = URG[d.urgencia], c = CAT[d.categoria] || CAT.outros, b = BAIRRO[d.bairro];
       const apoiei = window.Banco.jaApoiei(d.id), ap = d.apoios || 0;
       const falta = Math.max(0, META - ap);
-      const sit = SITUACAO[d.situacao], resolvida = d.situacao === "resolvida";
+      const resolvida = d.situacao === "resolvida";
       const extras = [
         d.desde && ["⏳ Há quanto tempo", d.desde], d.afetados && ["👥 Quem é afetado", d.afetados],
         d.referencia && ["📌 Referência", d.referencia], d.sugestao && ["💡 Solução sugerida", d.sugestao],
         d.perfil && ["🙋 Quem registrou", d.perfil]
       ].filter(Boolean);
-      const longo = (d.descricao || "").length > 160 || extras.length;
+      const e = etapa(d);
+      const longo = (d.descricao || "").length > 160 || extras.length || e >= 1;
       const aberto = estado.expandidos.has(d.id);
-      return `<li class="card ${d.id === estado.novaId ? "nova" : ""} ${aberto ? "expandido" : ""}" data-bairro="${esc(d.bairro)}">
+      const qrAberto = estado.qrAbertos.has(d.id);
+      // barra até a meta, com marcos 10 · 25 · 50 (só enquanto a meta não foi batida)
+      const barraMeta = e === 0 ? `<div class="meta-barra" role="progressbar" aria-valuemin="0" aria-valuemax="${META}" aria-valuenow="${Math.min(ap, META)}" aria-label="Apoios até a meta">
+          <div class="meta-trilho"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>
+          ${MARCOS.map(m => `<span class="marco ${ap >= m ? "ok" : ""}" style="left:${m / META * 100}%"><i></i><small>${m}</small></span>`).join("")}
+        </div>` : "";
+      return `<li class="card ${d.id === estado.novaId ? "nova" : ""} ${aberto ? "expandido" : ""} ${e === 1 ? "meta-batida" : ""} etapa-${e}" data-bairro="${esc(d.bairro)}" data-id="${esc(d.id)}">
         <span class="card-ic" style="background:${u.cor}22">${c.icone}</span>
         <div>
-          <div class="card-tags"><span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}${window.Banco.minha(d.id) ? '<span class="tag tag-sua">sua demanda</span>' : ""}</div>
+          <div class="card-tags">${seloEtapa(d)}<span class="tag" style="background:${u.cor};color:${u.nivel === 2 ? "#F4EFE9" : "#011A0A"}">${u.nome}</span><span class="tag">${esc(c.nome)}</span>${d.exemplo ? '<span class="tag tag-exemplo">exemplo</span>' : ""}${window.Banco.minha(d.id) ? '<span class="tag tag-sua">sua demanda</span>' : ""}</div>
           <h4>${esc(d.titulo)}</h4>
-          ${sit ? `<p class="card-situacao sit-${d.situacao}"><b>${sit}</b>${d.situacao_em ? ` <small>${tempo(d.situacao_em)}</small>` : ""}${d.situacao_nota ? `<span>${esc(d.situacao_nota)}</span>` : ""}</p>` : ""}
+          ${trilhaEtapas(d)}
           ${d.urgencia_motivo && window.Banco.minha(d.id) ? `<details class="card-porque"><summary>Sua demanda: como a urgência foi calculada</summary>${explicarUrgencia(d)}</details>` : ""}
           ${d.descricao ? `<p class="card-texto">${esc(d.descricao)}</p>` : ""}
           ${extras.length ? `<dl class="card-extras">${extras.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-          ${longo ? `<button class="ler" data-ler aria-expanded="${aberto}">${aberto ? "Mostrar menos" : "Ler tudo"}</button>` : ""}
+          ${e >= 1 ? linhaDoTempo(d) : ""}
+          ${longo ? `<button class="ler" data-ler aria-expanded="${aberto}">${aberto ? "Mostrar menos" : e >= 1 ? "Ler tudo e ver a linha do tempo" : "Ler tudo"}</button>` : ""}
+          <details class="qr" data-qr="${esc(d.id)}" ${qrAberto ? "open" : ""}><summary><span aria-hidden="true">🏛️</span> Quem resolve isso?</summary>${qrAberto ? quemResolve(d.categoria) : ""}</details>
           ${estado.bairro ? "" : `<div class="onde">📍 ${esc(b?.nome || "?")}, ${esc(MUN[d.mun]?.nome || "")}</div>`}
           <div class="meta">
-            ${resolvida ? "" : `<div class="meta-trilho" title="${ap} de ${META} apoios"><i style="width:${Math.min(100, ap / META * 100)}%"></i></div>`}
-            <div class="meta-linha"><span>${resolvida ? `${plural(ap, "apoio", "apoios")} ajudaram a resolver` : falta ?`${plural(ap, "apoio", "apoios")}, faltam ${falta} para a meta` : "Meta de apoios atingida!"} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
+            ${barraMeta}
+            ${e === 0 ? `<p class="meta-acao">🎯 Com <b>${META} apoios</b>, a Demanda Jovem leva esta demanda à ouvidoria da prefeitura e publica a resposta aqui. <button type="button" class="link-como" data-como>Como funciona?</button></p>` : e === 1 ? `<p class="meta-acao ok">🏆 <b>Meta batida!</b> A Demanda Jovem vai levar esta demanda à ouvidoria e publicar a resposta aqui. <button type="button" class="link-como" data-como>Como funciona?</button></p>` : ""}
+            <div class="meta-linha"><span>${resolvida ? `${plural(ap, "apoio", "apoios")} ajudaram a resolver` : falta ? `<b>${plural(ap, "apoio", "apoios")}</b> · faltam ${falta} para a meta` : `<b>${plural(ap, "apoio", "apoios")}</b>`} · ${tempo(d.criada_em)}${d.exemplo || !estado.denuncias ? "" : window.Banco.jaDenunciei(d.id) ? ` · <span class="denunciada">denunciada</span>` : ` · <button class="denunciar" data-denunciar="${esc(d.id)}" title="Ofensa, dado pessoal, spam ou algo falso">Denunciar</button>`}</span>
               <button class="enviar" data-compartilhar="${esc(d.id)}" title="Enviar no WhatsApp" aria-label="Enviar esta demanda no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.3-3.9A8 8 0 1 1 8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 9.5c.3 2.2 2.3 4.2 4.5 4.5l1.2-1.2 1.8.8-.4 1.6c-3.6.4-7.6-3.6-7.2-7.2l1.6-.4.8 1.8z" fill="currentColor"/></svg></button>
               ${resolvida ? "" : `<button class="apoiar ${apoiei ? "feito" : ""}" data-apoiar="${esc(d.id)}" aria-pressed="${apoiei}" title="${apoiei ? "Clique de novo para tirar seu apoio" : "Apoiar esta demanda"}">${apoiei ? `<span class="a-sim">✓ Apoiado</span><span class="a-tirar">Tirar apoio</span>` : "✋ Eu também!"}</button>`}</div>
           </div>
@@ -826,7 +930,33 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   }
 
   // Cliques dentro da gaveta
+  // "Quem resolve isso?": o conteúdo só é montado quando a pessoa abre
+  $("#gaveta").addEventListener("toggle", e => {
+    const det = e.target;
+    if (det.matches?.("[data-qr]")) {
+      const id = det.dataset.qr, d = estado.demandas.find(x => x.id === id);
+      if (det.open) { estado.qrAbertos.add(id); if (d && !det.querySelector(".qr-caixa")) det.insertAdjacentHTML("beforeend", quemResolve(d.categoria)); }
+      else estado.qrAbertos.delete(id);
+    } else if (det.matches?.("[data-qr-painel]")) {
+      estado.qrPainel = det.open;
+      if (det.open && !det.querySelector(".qr-conteudo")) det.insertAdjacentHTML("beforeend", conteudoPainelQR(det.dataset.cats.split(" ")));
+    }
+  }, true);
+
   $("#gaveta").addEventListener("click", async e => {
+    const qrT = e.target.closest("[data-qr-tema]");
+    if (qrT) {
+      estado.qrTema = qrT.dataset.qrTema;
+      const det = qrT.closest("[data-qr-painel]"), cats = det.dataset.cats.split(" ");
+      det.querySelector(".qr-conteudo").outerHTML = conteudoPainelQR(cats);
+      det.querySelector(`[data-qr-tema="${estado.qrTema}"]`)?.focus();
+      return;
+    }
+    const fe = e.target.closest("[data-etapa]");
+    if (fe) { estado.etapa = fe.dataset.etapa === "" ? null : +fe.dataset.etapa; return desenharGaveta(); }
+    if (e.target.closest("[data-como]")) return abrirComo();
+    // clicar dentro dos expansores não troca de bairro
+    if (e.target.closest("details.qr, .tempo-detalhe")) return;
     const vai = e.target.closest("[data-ir-bairro]");
     if (vai) { marcarPonto(null); return abrirBairro(vai.dataset.irBairro); }
     const lug = e.target.closest("[data-lugar]");
@@ -838,7 +968,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     const urg = e.target.closest(".urg-barra [data-urg]");
     if (urg) { estado.urg = estado.urg === +urg.dataset.urg ? null : +urg.dataset.urg; return atualizar(); }
     const tema = e.target.closest(".tema");
-    if (tema) { estado.cat = estado.cat === tema.dataset.cat ? null : tema.dataset.cat; return atualizar(); }
+    if (tema) { estado.cat = estado.cat === tema.dataset.cat ? null : tema.dataset.cat; estado.qrTema = null; return atualizar(); }
     if (e.target.closest("#mais-temas")) { estado.todosTemas = !estado.todosTemas; return desenharGaveta(); }
     if (e.target.closest("#limpar-filtro")) { estado.cat = estado.urg = null; return atualizar(); }
     const ord = e.target.closest("[data-ordem]");
@@ -898,23 +1028,29 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
         // clicou de novo? tira o apoio
         const r = tirar ? await window.Banco.desapoiar(id) : await window.Banco.apoiar(id);
         const d = estado.demandas.find(x => x.id === id);
+        const antes = d?.apoios || 0;
         // o banco devolve o total certo (conta apoios de outras pessoas também)
         if (d) d.apoios = typeof r?.apoios === "number" ? r.apoios : Math.max(0, (d.apoios || 0) + (tirar ? -1 : 1));
         // muitos apoios sobem a urgência: o banco devolve a urgência nova
         if (d && r?.urgencia) { d.urgencia = r.urgencia; d.urgencia_motivo = r.urgencia_motivo; }
+        // passou de um marco (10, 25) ou bateu a meta (50) com este apoio?
+        const marco = !tirar && d ? MARCOS.filter(m => antes < m && d.apoios >= m).pop() : null;
+        if (marco === META && d && !d.meta_em) d.meta_em = new Date().toISOString();
         contadores(); desenharGaveta();
         $(`[data-apoiar="${CSS.escape(id)}"]`)?.classList.add(tirar ? "solta" : "pulsa");
-        toast(tirar ? "Apoio retirado." : "Apoio registrado! Juntos a gente pesa mais.");
+        if (marco === META) { festaMeta(id); toast("🎉 Meta batida! Esta demanda vai para a ouvidoria da prefeitura."); }
+        else if (marco) { $(`.card[data-id="${CSS.escape(id)}"] .marco.ok:nth-of-type(${MARCOS.indexOf(marco) + 1})`)?.classList.add("acende"); toast(`✨ ${marco} apoios! Faltam ${META - d.apoios} para a meta.`); }
+        else toast(tirar ? "Apoio retirado." : "Apoio registrado! Juntos a gente pesa mais.");
       } catch (e) { toast(e?.amigavel || "Não deu agora. Tente de novo."); bt.disabled = false; }
       return;
     }
     const ler = e.target.closest("[data-ler]");
     if (ler) {
       const card = ler.closest(".card"), aberto = card.classList.toggle("expandido");
-      const did = card.querySelector("[data-apoiar]").dataset.apoiar;
+      const did = card.dataset.id;
       aberto ? estado.expandidos.add(did) : estado.expandidos.delete(did);
       ler.setAttribute("aria-expanded", aberto);
-      ler.textContent = aberto ? "Mostrar menos" : "Ler tudo";
+      ler.textContent = aberto ? "Mostrar menos" : card.querySelector(".tempo-detalhe") ? "Ler tudo e ver a linha do tempo" : "Ler tudo";
       return;
     }
     const card = e.target.closest(".card");
@@ -1227,6 +1363,34 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
     festa.classList.remove("acende"); void festa.offsetWidth; festa.classList.add("acende");
   }
 
+  // Meta batida: o card brilha, o selo aparece e voa confete nas cores do Demanda Jovem
+  function festaMeta(id) {
+    const card = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`); if (!card) return;
+    card.classList.remove("festa-meta"); void card.offsetWidth; card.classList.add("festa-meta");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const caixa = document.createElement("div");
+      caixa.className = "confete-card"; caixa.setAttribute("aria-hidden", "true");
+      const cores = ["#C6A15B", "#E4D3AE", "#4F7F8A", "#8DC3E8", "#F0A5C0", "#123C44"];
+      for (let i = 0; i < 34; i++) {
+        const c = document.createElement("i"), ang = Math.random() * Math.PI * 2, dist = 70 + Math.random() * 120;
+        c.className = "confete" + (i % 3 === 0 ? " redondo" : "");
+        c.style.cssText = `--x:${Math.cos(ang) * dist}px;--y:${Math.sin(ang) * dist - 50}px;--r:${Math.random() * 720 - 360}deg;--d:${(Math.random() * .2).toFixed(2)}s;background:${cores[i % cores.length]}`;
+        caixa.appendChild(c);
+      }
+      card.appendChild(caixa);
+      setTimeout(() => caixa.remove(), 2200);
+    }
+    setTimeout(() => card.classList.remove("festa-meta"), 2600);
+  }
+
+  /* ---------- "Como funciona": da meta à resposta ---------- */
+  const dlgComo = $("#como-dialog");
+  function abrirComo() { dlgComo.showModal(); }
+  document.querySelectorAll("[data-como]").forEach(b => b.addEventListener("click", e => { if (!e.target.closest("#gaveta")) abrirComo(); }));
+  $("#como-fechar").onclick = () => dlgComo.close();
+  dlgComo.addEventListener("click", e => { if (e.target === dlgComo || e.target.closest("[data-como-fechar]")) dlgComo.close(); });
+  $("#como-meta").textContent = META;
+
   let ultima = null;
   $("#btn-proximo").onclick = async () => {
     if (!passoValido(form.passo)) return;
@@ -1269,9 +1433,10 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
 
   /* ---------- Dados abertos (CSV) ---------- */
   $("#btn-exportar").onclick = () => {
-    const linhas = [["municipio", "bairro", "categoria", "urgencia", "titulo", "descricao", "desde", "afetados", "referencia", "sugestao", "perfil", "apoios", "criada_em", "exemplo"]];
+    const linhas = [["municipio", "bairro", "categoria", "urgencia", "titulo", "descricao", "desde", "afetados", "referencia", "sugestao", "perfil", "apoios", "criada_em", "etapa", "orgao", "protocolo", "enviada_em", "resposta", "respondida_em", "resolvida_em", "exemplo"]];
     noEscopo(filtradas()).forEach(d => linhas.push([MUN[d.mun]?.nome, BAIRRO[d.bairro]?.nome, CAT[d.categoria]?.nome, URG[d.urgencia]?.nome,
-      d.titulo, d.descricao, d.desde, d.afetados, d.referencia, d.sugestao, d.perfil, d.apoios || 0, d.criada_em, d.exemplo ? "sim" : "não"]));
+      d.titulo, d.descricao, d.desde, d.afetados, d.referencia, d.sugestao, d.perfil, d.apoios || 0, d.criada_em,
+      ETAPAS[etapa(d)].nome, d.orgao, d.protocolo, d.enviada_em, d.resposta, d.respondida_em, d.resolvida_em, d.exemplo ? "sim" : "não"]));
     const csv = "﻿" + linhas.map(l => l.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = Object.assign(document.createElement("a"), {
       href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })),
@@ -1411,7 +1576,7 @@ addEventListener("beforeinstallprompt", e => { e.preventDefault(); window.pedido
   // Demanda nova faz a bolinha do bairro pousar e aparece um aviso; apoios e situação atualizam sozinhos.
   {
     let buscando = false;
-    const assinatura = d => `${d.apoios || 0}|${d.urgencia}|${d.situacao || ""}|${d.situacao_nota || ""}`;
+    const assinatura = d => [d.apoios || 0, d.urgencia, d.situacao, d.situacao_nota, d.protocolo, d.orgao, d.resposta, d.enviada_em, d.respondida_em, d.resolvida_em, d.meta_em].map(v => v ?? "").join("|");
     async function aoVivo() {
       if (document.hidden || buscando || $("#form-dialog")?.open) return;
       buscando = true;

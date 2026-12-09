@@ -89,9 +89,9 @@
   <script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
   <script src="https://unpkg.com/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="dados/territorios.js"></script>
-  <script src="js/config.js?v=20261208b"></script>
-  <script src="js/moderacao.js?v=20261208b"></script>
-  <script src="js/armazenamento.js?v=20261208b"></script>
+  <script src="js/config.js?v=20261209"></script>
+  <script src="js/moderacao.js?v=20261209"></script>
+  <script src="js/armazenamento.js?v=20261209"></script>
   <script>
   (async function () {
     const C = window.CONFIG, $ = s => document.querySelector(s);
@@ -124,11 +124,11 @@
     const ds = todas.map(d => ANTIGOS[d.bairro] && !NOME[d.bairro] ? { ...d, bairro: ANTIGOS[d.bairro] } : d)
       .filter(d => !d.exemplo && limpa(d) && (b ? d.bairro === b : d.mun === m));
 
-    const resolvidas = ds.filter(d => d.situacao === "resolvida"), andamento = ds.filter(d => d.situacao === "encaminhada" || d.situacao === "andamento");
+    const resolvidas = ds.filter(d => d.situacao === "resolvida"), andamento = ds.filter(d => ["encaminhada", "respondida", "andamento"].includes(d.situacao));
     const abertas = ds.filter(d => d.situacao !== "resolvida").sort((x, y) => (y.apoios || 0) - (x.apoios || 0) || new Date(y.criada_em) - new Date(x.criada_em));
     const apoios = ds.reduce((s, d) => s + (d.apoios || 0), 0);
     $("#sub").textContent = ds.length ? `Desde ${data(ds.map(d => d.criada_em).sort()[0])}, a juventude de ${lugar} registrou ${plural(ds.length, "demanda", "demandas")} no observatório.` : `Ninguém registrou demandas em ${lugar} ainda.`;
-    $("#numeros").innerHTML = [[ds.length, "demandas"], [apoios, "apoios de vizinhos"], [andamento.length, "encaminhadas ou em andamento"], [resolvidas.length, "resolvidas"]]
+    $("#numeros").innerHTML = [[ds.length, "demandas"], [apoios, "apoios de vizinhos"], [andamento.length, "enviadas ao poder público"], [resolvidas.length, "resolvidas"]]
       .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
 
     const temas = {}; ds.forEach(d => temas[d.categoria] = (temas[d.categoria] || 0) + 1);
@@ -138,21 +138,27 @@
 
     const onde = d => b ? "" : ` · ${esc(NOME[d.bairro] || "")}`;
     $("#abertas").innerHTML = abertas.length ? abertas.map(d => `<li><span class="ic" aria-hidden="true">${(CAT[d.categoria] || CAT.outros).icone}</span>
-      <span><b>${esc(d.titulo)}</b><small>Urgência ${esc(URG[d.urgencia]?.nome || "")}${onde(d)} · desde ${data(d.criada_em)}${d.situacao === "encaminhada" ? " · 📨 encaminhada" : d.situacao === "andamento" ? " · 🔧 em andamento" : ""}</small></span>
+      <span><b>${esc(d.titulo)}</b><small>Urgência ${esc(URG[d.urgencia]?.nome || "")}${onde(d)} · desde ${data(d.criada_em)}${d.situacao === "encaminhada" ? ` · 📨 enviada${d.protocolo ? ` (protocolo ${esc(d.protocolo)})` : ""}` : d.situacao === "respondida" ? " · 💬 respondida" : d.situacao === "andamento" ? " · 🔧 em andamento" : (d.apoios || 0) >= (C.metaApoios || 50) ? " · 🎯 meta batida" : ""}</small></span>
       <span class="ap">✋ ${d.apoios || 0}</span></li>`).join("") : `<li class="vazio">Nenhuma demanda em aberto.</li>`;
 
     // linha do tempo: cada demanda registrada + a última mudança de situação de cada uma
-    const COR = { registrada: "#3F6B75", encaminhada: "#C6A15B", andamento: "#C6A15B", resolvida: "#2E8B57" };
-    const TXT = { registrada: "Registrada", encaminhada: "📨 Encaminhada ao poder público", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
+    const COR = { registrada: "#3F6B75", meta: "#C6A15B", encaminhada: "#1D4F73", respondida: "#C6A15B", andamento: "#C6A15B", resolvida: "#2E8B57" };
+    const TXT = { registrada: "Registrada", meta: "🎯 Meta de apoios batida", encaminhada: "📨 Enviada ao poder público", respondida: "💬 Respondida", andamento: "🔧 Em andamento", resolvida: "✅ Resolvida" };
     const ev = [];
     ds.forEach(d => {
       ev.push({ quando: d.criada_em, tipo: "registrada", d });
-      if (d.situacao && d.situacao !== "aberta" && d.situacao_em) ev.push({ quando: d.situacao_em, tipo: d.situacao, d });
+      // com o supabase-v6.sql, cada etapa tem a própria data; sem ele, só a última mudança
+      if (d.meta_em) ev.push({ quando: d.meta_em, tipo: "meta", d });
+      if (d.enviada_em) ev.push({ quando: d.enviada_em, tipo: "encaminhada", d, nota: [d.orgao, d.protocolo && `protocolo ${d.protocolo}`].filter(Boolean).join(" · ") });
+      if (d.respondida_em) ev.push({ quando: d.respondida_em, tipo: d.situacao === "andamento" ? "andamento" : "respondida", d, nota: d.resposta });
+      if (d.resolvida_em) ev.push({ quando: d.resolvida_em, tipo: "resolvida", d });
+      const temData = { encaminhada: d.enviada_em, respondida: d.respondida_em, andamento: d.respondida_em, resolvida: d.resolvida_em }[d.situacao];
+      if (d.situacao && d.situacao !== "aberta" && d.situacao_em && !temData) ev.push({ quando: d.situacao_em, tipo: d.situacao, d, nota: d.situacao_nota });
     });
     ev.sort((x, y) => new Date(y.quando) - new Date(x.quando));
     $("#tempo").innerHTML = ev.length ? ev.map(e => `<li style="--c:${COR[e.tipo]}"><span class="quando">${data(e.quando)} · ${TXT[e.tipo]}</span>
       <span class="o-que">${(CAT[e.d.categoria] || CAT.outros).icone} ${esc(e.d.titulo)}${onde(e.d)}</span>
-      ${e.tipo !== "registrada" && e.d.situacao_nota ? `<span class="nota">${esc(e.d.situacao_nota)}</span>` : ""}</li>`).join("") : `<li class="vazio" style="--c:transparent">Ainda não há nada na linha do tempo.</li>`;
+      ${e.nota ? `<span class="nota">${esc(e.nota)}</span>` : ""}</li>`).join("") : `<li class="vazio" style="--c:transparent">Ainda não há nada na linha do tempo.</li>`;
 
     $("#rodape").innerHTML = `Gerado em ${new Date().toLocaleDateString("pt-BR")} pelo Observatório Demanda Jovem · ${esc(URL_SITE)}${hash}<br>Todas as demandas são registradas pela própria comunidade, sem dados pessoais.`;
 
